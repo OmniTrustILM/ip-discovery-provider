@@ -27,6 +27,6 @@ class FlywayStartupTest {
                 .queryForList("select version from network.network_schema_history"
                         + " where success = true and version is not null order by version", String.class);
 
-        Assertions.assertEquals(List.of("202201041039", "202211111930"), applied);
+        Assertions.assertEquals(List.of("202201041039", "202211111930", "202612071000"), applied);
     }
 }
