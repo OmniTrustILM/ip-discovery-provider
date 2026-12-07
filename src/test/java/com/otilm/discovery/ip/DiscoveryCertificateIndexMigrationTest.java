@@ -23,10 +23,9 @@ class DiscoveryCertificateIndexMigrationTest {
 
     private static final String RUN_INDEX = "ip_discovery_certificate_discovery_id_id_idx";
 
-    /**
-     * The migration that precedes the index.
-     */
-    private static final String BEFORE_RUN_INDEX = "202211111930";
+    private static final String LAST_VERSION_BEFORE_INDEX = "202211111930";
+
+    private static final String RUN_INDEX_VERSION = "202612071000";
 
     private final String url = "jdbc:h2:mem:index-" + UUID.randomUUID()
             + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS network";
@@ -51,14 +50,15 @@ class DiscoveryCertificateIndexMigrationTest {
     @Test
     void appliesWhereAnIndexOfTheSameNameAlreadyExists() throws SQLException {
         try (Connection connection = DriverManager.getConnection(url, "sa", "")) {
-            flyway().target(BEFORE_RUN_INDEX).load().migrate();
+            flyway().target(LAST_VERSION_BEFORE_INDEX).load().migrate();
             try (Statement statement = connection.createStatement()) {
                 statement
                         .execute("CREATE INDEX " + RUN_INDEX
                                 + " ON network.ip_discovery_certificate (discovery_id, id)");
             }
 
-            MigrateResult result = flyway().load().migrate();
+            // Pinned, so a later migration does not change how many this run applies.
+            MigrateResult result = flyway().target(RUN_INDEX_VERSION).load().migrate();
 
             Assertions.assertTrue(result.success);
             Assertions.assertEquals(1, result.migrationsExecuted);
@@ -67,7 +67,7 @@ class DiscoveryCertificateIndexMigrationTest {
     }
 
     private FluentConfiguration flyway() {
-        // As application.yml configures it.
+        // The schema and history table application.yml configures.
         return Flyway.configure().dataSource(url, "sa", "").schemas("network").table("network_schema_history");
     }
 

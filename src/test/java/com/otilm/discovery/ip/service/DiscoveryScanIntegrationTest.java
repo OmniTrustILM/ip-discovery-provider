@@ -113,7 +113,7 @@ class DiscoveryScanIntegrationTest {
         secondServer = startTlsServer(sslContext);
         secondPort = secondServer.getAddress().getPort();
 
-        // A second endpoint that accepts and immediately closes, so the TLS handshake cannot
+        // Another endpoint that accepts and immediately closes, so the TLS handshake cannot
         // complete and the URL is counted as failed. Held open for the class lifetime: releasing
         // a port and hoping it stays free leaves a window for another process to bind it.
         refusingEndpoint = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"));
@@ -292,8 +292,8 @@ class DiscoveryScanIntegrationTest {
     }
 
     /**
-     * Both targets serve the same certificate, and both are probed at once, so the duplicate check is exercised by two
-     * writers racing for one certificate.
+     * Both targets serve the same certificate and are probed in the same batch, so the run's set of seen certificates
+     * must keep it to one row.
      */
     @Test
     void storesACertificateFoundOnTwoTargetsOnce() throws Exception {
@@ -309,8 +309,8 @@ class DiscoveryScanIntegrationTest {
     }
 
     /**
-     * Before each insert the run used to look the certificate up in the table to skip one it had stored, so a run of N
-     * certificates read the table N times. The run already knows which certificates it has stored.
+     * Storing a certificate sends only its insert: the run's set of seen certificates already decides which
+     * certificates are new, so nothing reads the table first.
      */
     @Test
     void storingARunsCertificatesOnlyInsertsIntoTheCertificateTable() throws Exception {
