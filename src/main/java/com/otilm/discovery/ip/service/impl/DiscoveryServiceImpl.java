@@ -225,12 +225,8 @@ public class DiscoveryServiceImpl implements DiscoveryService {
      * to several kilobytes, tens with SLH-DSA, so remembering the content itself would cost heap in proportion.
      */
     // Package-private for its test.
-    static String seenKey(byte[] encoded) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Every Java platform provides SHA-256", e);
-        }
+    static String seenKey(byte[] encoded) throws NoSuchAlgorithmException {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
     }
 
     private void createCertificateEntry(String base64Content, Long discoveryId, String discoverySource) {
