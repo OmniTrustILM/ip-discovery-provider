@@ -82,12 +82,13 @@ public class DiscoveryServiceImpl implements DiscoveryService {
         dto.setName(history.getName());
         dto.setStatus(history.getStatus());
         dto.setMeta(AttributeDefinitionUtils.deserialize(history.getMeta(), MetadataAttribute.class));
-        // A count, not a list: the full base64 content of every certificate is not needed to produce a number.
-        dto.setTotalCertificatesDiscovered((int) certificateRepository.countByDiscoveryId(history.getId()));
         if (history.getStatus() == DiscoveryStatus.IN_PROGRESS) {
+            // Results are withheld until the run finishes, and Core polls until then, so the poll does not count them.
             dto.setCertificateData(new ArrayList<>());
             dto.setTotalCertificatesDiscovered(0);
         } else {
+            // A count, not a list: the full base64 content of every certificate is not needed to produce a number.
+            dto.setTotalCertificatesDiscovered((int) certificateRepository.countByDiscoveryId(history.getId()));
             Pageable page = PageRequest
                     .of(request.getPageNumber() <= 0 ? 0 : request.getPageNumber() - 1, request.getItemsPerPage(),
                             Sort.by(Sort.Direction.ASC, "id"));
