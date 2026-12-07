@@ -24,6 +24,7 @@ import com.otilm.discovery.ip.util.DiscoverIpHandler;
 import com.otilm.discovery.ip.util.TargetEnumeration;
 import java.io.IOException;
 import java.security.KeyManagementException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -207,13 +209,27 @@ public class DiscoveryServiceImpl implements DiscoveryService {
         logger.debug("Connection to the url success. Certificates obtained");
         X509Certificate[] certificates = connection.getCertificates();
         for (X509Certificate certificate : certificates) {
-            String base64Content = Base64.getEncoder().encodeToString(certificate.getEncoded());
+            byte[] encoded = certificate.getEncoded();
             foundCertsCount.incrementAndGet(); // + to all certificates count
             // The run's only duplicate check, and a sufficient one: a v1 run executes in one process, the history row
             // is new for each run, and add() lets exactly one of the threads that find a certificate store it.
-            if (uniqueCerts.add(base64Content)) {
-                createCertificateEntry(base64Content, historyId, url);
+            if (uniqueCerts.add(seenKey(encoded))) {
+                createCertificateEntry(Base64.getEncoder().encodeToString(encoded), historyId, url);
             }
+        }
+    }
+
+    /**
+     * What the run remembers of each certificate it stores: a digest of the encoding, 64 characters whatever the
+     * certificate's size. The run holds one per unique certificate until it ends, and a post-quantum certificate runs
+     * to several kilobytes, tens with SLH-DSA, so remembering the content itself would cost heap in proportion.
+     */
+    // Package-private for its test.
+    static String seenKey(byte[] encoded) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java platform provides SHA-256", e);
         }
     }
 
