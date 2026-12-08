@@ -58,13 +58,16 @@ import static org.awaitility.Awaitility.await;
  * Not {@code @Transactional}: the scan runs on its own thread and commits through its own transaction manager, so the
  * discovery row has to be visible outside the test's transaction.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector="
+        + "com.otilm.discovery.ip.service.RecordingStatementInspector")
 class DiscoveryScanIntegrationTest {
 
     private static final char[] PASSWORD = "changeit".toCharArray();
 
     private static HttpsServer server;
     private static int port;
+    private static HttpsServer sameCertificateServer;
+    private static int sameCertificatePort;
     private static ServerSocket refusingEndpoint;
     private static int refusingPort;
     private static X509Certificate servedCertificate;
@@ -104,17 +107,12 @@ class DiscoveryScanIntegrationTest {
         SSLContext sslContext = SSLContext.getInstance("TLS");
         sslContext.init(keyManagers.getKeyManagers(), null, null);
 
-        server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setHttpsConfigurator(new HttpsConfigurator(sslContext));
-        server.createContext("/", exchange -> {
-            exchange.sendResponseHeaders(200, -1);
-            exchange.close();
-        });
-        server.setExecutor(null);
-        server.start();
+        server = startTlsServer(sslContext);
         port = server.getAddress().getPort();
+        sameCertificateServer = startTlsServer(sslContext);
+        sameCertificatePort = sameCertificateServer.getAddress().getPort();
 
-        // A second endpoint that accepts and immediately closes, so the TLS handshake cannot
+        // Another endpoint that accepts and immediately closes, so the TLS handshake cannot
         // complete and the URL is counted as failed. Held open for the class lifetime: releasing
         // a port and hoping it stays free leaves a window for another process to bind it.
         refusingEndpoint = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"));
@@ -132,10 +130,25 @@ class DiscoveryScanIntegrationTest {
         accepter.start();
     }
 
+    private static HttpsServer startTlsServer(SSLContext sslContext) throws IOException {
+        HttpsServer tlsServer = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        tlsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext));
+        tlsServer.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        tlsServer.setExecutor(null);
+        tlsServer.start();
+        return tlsServer;
+    }
+
     @AfterAll
     static void stopTlsEndpoint() throws IOException {
         if (server != null) {
             server.stop(0);
+        }
+        if (sameCertificateServer != null) {
+            sameCertificateServer.stop(0);
         }
         if (refusingEndpoint != null) {
             refusingEndpoint.close();
@@ -172,6 +185,17 @@ class DiscoveryScanIntegrationTest {
                                         AttributeServiceImpl.DATA_ATTRIBUTE_PARALLEL_EXECUTIONS_NAME,
                                         AttributeContentType.INTEGER,
                                         new IntegerAttributeContentV2(parallelExecutions))));
+        return request;
+    }
+
+    private static DiscoveryRequestDto withPorts(DiscoveryRequestDto request, String ports) {
+        request
+                .getAttributes()
+                .stream()
+                .filter(a -> AttributeServiceImpl.DATA_ATTRIBUTE_PORT_NAME.equals(a.getName()))
+                .findFirst()
+                .ifPresent(a -> ((RequestAttributeV2) a)
+                        .setContent(List.<BaseAttributeContentV2<?>>of(new StringAttributeContentV2(ports))));
         return request;
     }
 
@@ -255,16 +279,8 @@ class DiscoveryScanIntegrationTest {
     @Test
     void batchesCommitsWhenSeveralUrlsAreScannedInParallel() throws Exception {
         // A two-port scan with maxThreads=2 drives the batch-commit branch.
-        DiscoveryRequestDto request = scanRequest("batch-" + UUID.randomUUID(), 2);
-        request
-                .getAttributes()
-                .stream()
-                .filter(a -> AttributeServiceImpl.DATA_ATTRIBUTE_PORT_NAME.equals(a.getName()))
-                .findFirst()
-                .ifPresent(a -> ((RequestAttributeV2) a)
-                        .setContent(List
-                                .<BaseAttributeContentV2<?>>of(
-                                        new StringAttributeContentV2(port + "," + refusingPort))));
+        DiscoveryRequestDto request = withPorts(scanRequest("batch-" + UUID.randomUUID(), 2),
+                port + "," + refusingPort);
 
         DiscoveryHistory history = runScanToCompletion(request);
 
@@ -272,6 +288,41 @@ class DiscoveryScanIntegrationTest {
         // when some URLs failed; the failures surface only in the discovery metadata.
         Assertions.assertEquals(DiscoveryStatus.COMPLETED, history.getStatus());
         Assertions.assertEquals(1, certificateRepository.findByDiscoveryId(history.getId()).size());
+    }
+
+    /**
+     * Both targets serve the same certificate and are probed in the same batch.
+     */
+    @Test
+    void storesACertificateFoundOnTwoTargetsOnce() throws Exception {
+        DiscoveryHistory history = runScanToCompletion(
+                withPorts(scanRequest("duplicate-" + UUID.randomUUID(), 2), port + "," + sameCertificatePort));
+
+        Assertions.assertEquals(DiscoveryStatus.COMPLETED, history.getStatus());
+        List<Certificate> stored = certificateRepository.findByDiscoveryId(history.getId());
+        Assertions.assertEquals(1, stored.size());
+        Assertions
+                .assertEquals(Base64.getEncoder().encodeToString(servedCertificate.getEncoded()),
+                        stored.get(0).getBase64Content());
+    }
+
+    /**
+     * Storing a certificate sends only its insert: the run's set of seen certificates already decides which
+     * certificates are new, so nothing reads the table first.
+     */
+    @Test
+    void storingARunsCertificatesOnlyInsertsIntoTheCertificateTable() throws Exception {
+        RecordingStatementInspector.clear();
+
+        runScanToCompletion(withPorts(scanRequest("lookup-" + UUID.randomUUID(), 2), port + "," + sameCertificatePort));
+
+        Assertions
+                .assertEquals(List.of("insert"),
+                        RecordingStatementInspector
+                                .onCertificateTable()
+                                .stream()
+                                .map(sql -> sql.substring(0, sql.indexOf(' ')))
+                                .toList());
     }
 
     @Test

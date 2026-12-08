@@ -24,7 +24,8 @@ import org.springframework.test.context.ActiveProfiles;
  * Covers the synchronous side of the discovery lifecycle - reading a discovery back and deleting it. Anything @Async
  * lives in DiscoveryScanIntegrationTest, which is non-transactional and can therefore assert committed state.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.session_factory.statement_inspector="
+        + "com.otilm.discovery.ip.service.RecordingStatementInspector")
 @Transactional
 @Rollback
 @ActiveProfiles(profiles = "non-async")
@@ -75,6 +76,21 @@ class DiscoveryServiceLifecycleTest {
         Assertions.assertEquals(DiscoveryStatus.IN_PROGRESS, dto.getStatus());
         Assertions.assertEquals(0, dto.getTotalCertificatesDiscovered());
         Assertions.assertTrue(dto.getCertificateData().isEmpty());
+    }
+
+    /**
+     * Core polls a run until it finishes, and a run in progress reports no certificates, so anything sent to the
+     * certificate table on that poll is discarded.
+     */
+    @Test
+    void pollingARunInProgressSendsNothingToTheCertificateTable() {
+        storeCertificate("cG9sbGVkLXdoaWxlLXJ1bm5pbmc=");
+        history.setStatus(DiscoveryStatus.IN_PROGRESS);
+        RecordingStatementInspector.clear();
+
+        discoveryService.getProviderDtoData(dataRequest(1), history);
+
+        Assertions.assertEquals(List.of(), RecordingStatementInspector.onCertificateTable());
     }
 
     @Test

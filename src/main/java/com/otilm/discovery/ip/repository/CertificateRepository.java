@@ -16,8 +16,6 @@ public interface CertificateRepository extends JpaRepository<Certificate, Long> 
 
     List<Certificate> findByDiscoveryId(Long discoveryId);
 
-    List<Certificate> findByDiscoveryIdAndBase64Content(Long discoveryId, String base64Content);
-
     Optional<Certificate> findById(Long id);
 
     long countByDiscoveryId(Long discoveryId);

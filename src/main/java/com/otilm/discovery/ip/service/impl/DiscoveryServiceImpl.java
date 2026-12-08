@@ -24,6 +24,7 @@ import com.otilm.discovery.ip.util.DiscoverIpHandler;
 import com.otilm.discovery.ip.util.TargetEnumeration;
 import java.io.IOException;
 import java.security.KeyManagementException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -82,12 +84,13 @@ public class DiscoveryServiceImpl implements DiscoveryService {
         dto.setName(history.getName());
         dto.setStatus(history.getStatus());
         dto.setMeta(AttributeDefinitionUtils.deserialize(history.getMeta(), MetadataAttribute.class));
-        // A count, not a list: the full base64 content of every certificate is not needed to produce a number.
-        dto.setTotalCertificatesDiscovered((int) certificateRepository.countByDiscoveryId(history.getId()));
         if (history.getStatus() == DiscoveryStatus.IN_PROGRESS) {
+            // Results are withheld until the run finishes, and Core polls until then, so the poll does not count them.
             dto.setCertificateData(new ArrayList<>());
             dto.setTotalCertificatesDiscovered(0);
         } else {
+            // A count, not a list: the full base64 content of every certificate is not needed to produce a number.
+            dto.setTotalCertificatesDiscovered((int) certificateRepository.countByDiscoveryId(history.getId()));
             Pageable page = PageRequest
                     .of(request.getPageNumber() <= 0 ? 0 : request.getPageNumber() - 1, request.getItemsPerPage(),
                             Sort.by(Sort.Direction.ASC, "id"));
@@ -206,25 +209,33 @@ public class DiscoveryServiceImpl implements DiscoveryService {
         logger.debug("Connection to the url success. Certificates obtained");
         X509Certificate[] certificates = connection.getCertificates();
         for (X509Certificate certificate : certificates) {
-            String base64Content = Base64.getEncoder().encodeToString(certificate.getEncoded());
+            byte[] encoded = certificate.getEncoded();
             foundCertsCount.incrementAndGet(); // + to all certificates count
-            if (uniqueCerts.add(base64Content)) {
-                createCertificateEntry(certificate, historyId, url);
+            // The run's only duplicate check, and a sufficient one: a v1 run executes in one process, the history row
+            // is new for each run, and add() lets exactly one of the threads that find a certificate store it.
+            if (uniqueCerts.add(seenKey(encoded))) {
+                createCertificateEntry(Base64.getEncoder().encodeToString(encoded), historyId, url);
             }
         }
     }
 
-    private void createCertificateEntry(X509Certificate certificate, Long discoveryId, String discoverySource)
-            throws CertificateEncodingException {
+    /**
+     * What the run remembers of each certificate it stores: a digest of the encoding, 64 characters whatever the
+     * certificate's size. The run holds one per unique certificate until it ends, and a post-quantum certificate runs
+     * to several kilobytes, tens with SLH-DSA, so remembering the content itself would cost heap in proportion.
+     */
+    // Package-private for its test.
+    static String seenKey(byte[] encoded) throws NoSuchAlgorithmException {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
+    }
+
+    private void createCertificateEntry(String base64Content, Long discoveryId, String discoverySource) {
         Certificate cert = new Certificate();
-        String base64Content = Base64.getEncoder().encodeToString(certificate.getEncoded());
-        if (certificateRepository.findByDiscoveryIdAndBase64Content(discoveryId, base64Content).isEmpty()) {
-            cert.setDiscoveryId(discoveryId);
-            cert.setMeta(AttributeDefinitionUtils.serialize(getCertificateMetadata(discoverySource)));
-            cert.setBase64Content(base64Content);
-            cert.setUuid(UUID.randomUUID().toString());
-            certificateRepository.save(cert);
-        }
+        cert.setDiscoveryId(discoveryId);
+        cert.setMeta(AttributeDefinitionUtils.serialize(getCertificateMetadata(discoverySource)));
+        cert.setBase64Content(base64Content);
+        cert.setUuid(UUID.randomUUID().toString());
+        certificateRepository.save(cert);
     }
 
     private List<MetadataAttributeV2> getDiscoveryMetadata(long totalUrls, long successUrls, long failedUrls) {
