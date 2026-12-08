@@ -1,5 +1,6 @@
 package com.otilm.discovery.ip.service.impl;
 
+import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.util.Random;
 import org.junit.jupiter.api.Assertions;
@@ -37,6 +38,17 @@ class SeenCertificateKeyTest {
         second[second.length - 1] ^= 1;
 
         Assertions.assertNotEquals(DiscoveryServiceImpl.seenKey(first), DiscoveryServiceImpl.seenKey(second));
+    }
+
+    /**
+     * The tests above also pass with a short hash, a 32-bit one included, in which a large run's certificates would
+     * collide and go unstored. FIPS 180-2's test vector for "abc" pins the key to SHA-256.
+     */
+    @Test
+    void keysAnEncodingByItsSha256Digest() throws NoSuchAlgorithmException {
+        Assertions
+                .assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                        DiscoveryServiceImpl.seenKey("abc".getBytes(StandardCharsets.US_ASCII)));
     }
 
     private static byte[] encoding(int size, long seed) {

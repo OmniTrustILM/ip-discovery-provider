@@ -66,8 +66,8 @@ class DiscoveryScanIntegrationTest {
 
     private static HttpsServer server;
     private static int port;
-    private static HttpsServer secondServer;
-    private static int secondPort;
+    private static HttpsServer sameCertificateServer;
+    private static int sameCertificatePort;
     private static ServerSocket refusingEndpoint;
     private static int refusingPort;
     private static X509Certificate servedCertificate;
@@ -109,9 +109,8 @@ class DiscoveryScanIntegrationTest {
 
         server = startTlsServer(sslContext);
         port = server.getAddress().getPort();
-        // Same key and certificate on a second port, so one scan finds the same certificate on two targets.
-        secondServer = startTlsServer(sslContext);
-        secondPort = secondServer.getAddress().getPort();
+        sameCertificateServer = startTlsServer(sslContext);
+        sameCertificatePort = sameCertificateServer.getAddress().getPort();
 
         // Another endpoint that accepts and immediately closes, so the TLS handshake cannot
         // complete and the URL is counted as failed. Held open for the class lifetime: releasing
@@ -148,8 +147,8 @@ class DiscoveryScanIntegrationTest {
         if (server != null) {
             server.stop(0);
         }
-        if (secondServer != null) {
-            secondServer.stop(0);
+        if (sameCertificateServer != null) {
+            sameCertificateServer.stop(0);
         }
         if (refusingEndpoint != null) {
             refusingEndpoint.close();
@@ -292,13 +291,12 @@ class DiscoveryScanIntegrationTest {
     }
 
     /**
-     * Both targets serve the same certificate and are probed in the same batch, so the run's set of seen certificates
-     * must keep it to one row.
+     * Both targets serve the same certificate and are probed in the same batch.
      */
     @Test
     void storesACertificateFoundOnTwoTargetsOnce() throws Exception {
         DiscoveryHistory history = runScanToCompletion(
-                withPorts(scanRequest("duplicate-" + UUID.randomUUID(), 2), port + "," + secondPort));
+                withPorts(scanRequest("duplicate-" + UUID.randomUUID(), 2), port + "," + sameCertificatePort));
 
         Assertions.assertEquals(DiscoveryStatus.COMPLETED, history.getStatus());
         List<Certificate> stored = certificateRepository.findByDiscoveryId(history.getId());
@@ -316,7 +314,7 @@ class DiscoveryScanIntegrationTest {
     void storingARunsCertificatesOnlyInsertsIntoTheCertificateTable() throws Exception {
         RecordingStatementInspector.clear();
 
-        runScanToCompletion(withPorts(scanRequest("lookup-" + UUID.randomUUID(), 2), port + "," + secondPort));
+        runScanToCompletion(withPorts(scanRequest("lookup-" + UUID.randomUUID(), 2), port + "," + sameCertificatePort));
 
         Assertions
                 .assertEquals(List.of("insert"),
