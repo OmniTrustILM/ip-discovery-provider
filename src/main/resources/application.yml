@@ -73,6 +73,11 @@ management:
     health:
       probes:
         enabled: true
+      # Serving depends on the datasource the v1 repositories use, so readiness weighs it. Adding the group leaves what
+      # the health endpoint itself answers untouched.
+      group:
+        readiness:
+          include: 'readinessState,db'
   metrics:
     distribution:
       percentiles-histogram:
