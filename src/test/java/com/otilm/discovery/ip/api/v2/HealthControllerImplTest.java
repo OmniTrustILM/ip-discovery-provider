@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.availability.AvailabilityChangeEvent;
+import org.springframework.boot.availability.LivenessState;
 import org.springframework.boot.availability.ReadinessState;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
@@ -34,9 +35,10 @@ class HealthControllerImplTest {
     @Autowired
     private ApplicationContext context;
 
-    /** Whatever a test here changed, the application is left accepting traffic for the tests that follow. */
+    /** Whatever a test here changed, the application is left live and accepting traffic for the tests that follow. */
     @AfterEach
-    void acceptTrafficAgain() {
+    void restoreAvailability() {
+        AvailabilityChangeEvent.publish(context, LivenessState.CORRECT);
         AvailabilityChangeEvent.publish(context, ReadinessState.ACCEPTING_TRAFFIC);
     }
 
@@ -96,6 +98,22 @@ class HealthControllerImplTest {
         ResponseEntity<String> liveness = rest.getForEntity(HEALTH + "/liveness", String.class);
         Assertions.assertEquals(HttpStatus.OK, liveness.getStatusCode());
         Assertions.assertEquals(HealthStatus.UP.getCode(), JSON.readTree(liveness.getBody()).path("status").asText());
+    }
+
+    /** A broken application cannot recover, so liveness answers with a code the orchestrator restarts it on. */
+    @Test
+    void answersUnavailableWhenTheConnectorIsBroken() throws Exception {
+        AvailabilityChangeEvent.publish(context, LivenessState.BROKEN);
+
+        ResponseEntity<String> liveness = rest.getForEntity(HEALTH + "/liveness", String.class);
+        Assertions.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, liveness.getStatusCode());
+        Assertions.assertEquals(HealthStatus.DOWN.getCode(), JSON.readTree(liveness.getBody()).path("status").asText());
+
+        ResponseEntity<String> health = rest.getForEntity(HEALTH, String.class);
+        JsonNode healthBody = JSON.readTree(health.getBody());
+        Assertions.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, health.getStatusCode());
+        Assertions.assertEquals(HealthStatus.DOWN.getCode(), healthBody.path("status").asText());
+        Assertions.assertEquals(HealthStatus.DOWN.getCode(), healthBody.at("/components/liveness/status").asText());
     }
 
     /**

@@ -8,9 +8,11 @@ import com.otilm.discovery.ip.ConnectorV2Api;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.springframework.boot.availability.ApplicationAvailability;
 import org.springframework.boot.availability.LivenessState;
 import org.springframework.boot.availability.ReadinessState;
+import org.springframework.boot.health.actuate.endpoint.CompositeHealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.health.contributor.Status;
@@ -50,6 +52,9 @@ public class HealthControllerImpl implements HealthController {
     /** The name the application's own health report gives the datasource. */
     private static final String DATABASE_INDICATOR = "db";
 
+    /** Not one of Spring Boot's own statuses, but one an indicator may report and the contract treats as serving. */
+    private static final Status DEGRADED = new Status("DEGRADED");
+
     private final ApplicationAvailability availability;
 
     private final HealthEndpoint healthEndpoint;
@@ -66,8 +71,9 @@ public class HealthControllerImpl implements HealthController {
     @Override
     public HealthInfo checkHealth() {
         HealthStatus liveness = liveness();
-        HealthStatus readiness = readiness();
-        HealthStatus database = database();
+        HealthDescriptor readinessGroup = healthEndpoint.healthForPath(READINESS);
+        HealthStatus database = databaseOf(readinessGroup);
+        HealthStatus readiness = readiness(readinessGroup, () -> database);
 
         Map<String, HealthInfoComponent> components = new LinkedHashMap<>();
         components.put(LIVENESS, component(liveness));
@@ -87,7 +93,7 @@ public class HealthControllerImpl implements HealthController {
 
     @Override
     public HealthInfo checkHealthReadiness() {
-        return probe(READINESS, readiness());
+        return probe(READINESS, readiness(healthEndpoint.healthForPath(READINESS), this::database));
     }
 
     /** Whether the application is running. A broken application cannot recover, so it is replaced rather than kept. */
@@ -100,13 +106,28 @@ public class HealthControllerImpl implements HealthController {
     }
 
     /** Whether requests can be served, which needs both the application and the database it depends on. */
-    private HealthStatus readiness() {
-        HealthDescriptor group = healthEndpoint.healthForPath(READINESS);
+    private HealthStatus readiness(HealthDescriptor group, Supplier<HealthStatus> database) {
         if (group != null) {
             return statusOf(group);
         }
         if (availability.getReadinessState() != ReadinessState.ACCEPTING_TRAFFIC) {
             return HealthStatus.OUT_OF_SERVICE;
+        }
+        return database.get();
+    }
+
+    /**
+     * The database's status, taken from the readiness group when that group has already checked it. Asking the
+     * indicator again would query the database twice per request, and wait for a connection twice while it is
+     * unreachable. Called from code, the health endpoint always returns a group's components, whatever the group is
+     * configured to show.
+     */
+    private HealthStatus databaseOf(HealthDescriptor readinessGroup) {
+        if (readinessGroup instanceof CompositeHealthDescriptor composite && composite.getComponents() != null) {
+            HealthDescriptor checked = composite.getComponents().get(DATABASE_INDICATOR);
+            if (checked != null) {
+                return statusOf(checked);
+            }
         }
         return database();
     }
@@ -137,17 +158,13 @@ public class HealthControllerImpl implements HealthController {
         if (health == null) {
             return HealthStatus.UNKNOWN;
         }
-        Status status = health.getStatus();
-        if (Status.UP.equals(status)) {
-            return HealthStatus.UP;
-        }
-        if (Status.DOWN.equals(status)) {
-            return HealthStatus.DOWN;
-        }
-        if (Status.OUT_OF_SERVICE.equals(status)) {
-            return HealthStatus.OUT_OF_SERVICE;
-        }
-        return HealthStatus.UNKNOWN;
+        return switch (health.getStatus()) {
+            case Status status when Status.UP.equals(status) -> HealthStatus.UP;
+            case Status status when Status.DOWN.equals(status) -> HealthStatus.DOWN;
+            case Status status when Status.OUT_OF_SERVICE.equals(status) -> HealthStatus.OUT_OF_SERVICE;
+            case Status status when DEGRADED.equals(status) -> HealthStatus.DEGRADED;
+            default -> HealthStatus.UNKNOWN;
+        };
     }
 
     /** The status a caller has to act on when two parts disagree, which is whichever of them is the more serious. */
