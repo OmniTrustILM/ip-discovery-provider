@@ -8,11 +8,9 @@ import com.otilm.discovery.ip.ConnectorV2Api;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 import org.springframework.boot.availability.ApplicationAvailability;
 import org.springframework.boot.availability.LivenessState;
 import org.springframework.boot.availability.ReadinessState;
-import org.springframework.boot.health.actuate.endpoint.CompositeHealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.health.contributor.Status;
@@ -23,10 +21,16 @@ import org.springframework.web.bind.annotation.RestController;
  * Reports whether this connector is running, and whether it can serve requests.
  *
  * <p>
- * A v2 run keeps no state here, since its checkpoint lives in Core, but the process still owns a datasource, Flyway and
- * the v1 repositories. Liveness and readiness therefore come from the application's health groups of the same name, and
- * readiness covers the database. A deployment that publishes no such groups is answered from the application's own
- * availability state instead.
+ * Liveness and readiness come from the application's health groups of the same name. A deployment that publishes no
+ * such groups is answered from the application's own availability state instead.
+ * </p>
+ *
+ * <p>
+ * Whether the connector serves is decided by liveness and readiness alone. The database is reported as its own
+ * component, and a connector that serves without it is reported as degraded. Only the deprecated v1 surface uses the
+ * database: a v2 run keeps no state here, since its checkpoint lives in Core. Every replica shares the one database, so
+ * taking replicas out of rotation while it is down would stop v2 discovery without sending v1 traffic anywhere
+ * healthier, and answering 503 would make Core read the whole report as a failed call.
  * </p>
  *
  * <p>
@@ -71,9 +75,8 @@ public class HealthControllerImpl implements HealthController {
     @Override
     public HealthInfo checkHealth() {
         HealthStatus liveness = liveness();
-        HealthDescriptor readinessGroup = healthEndpoint.healthForPath(READINESS);
-        HealthStatus database = databaseOf(readinessGroup);
-        HealthStatus readiness = readiness(readinessGroup, () -> database);
+        HealthStatus readiness = readiness();
+        HealthStatus database = database();
 
         Map<String, HealthInfoComponent> components = new LinkedHashMap<>();
         components.put(LIVENESS, component(liveness));
@@ -81,7 +84,7 @@ public class HealthControllerImpl implements HealthController {
         components.put(DATABASE, component(database));
 
         HealthInfo info = new HealthInfo();
-        info.setStatus(worstOf(liveness, worstOf(readiness, database)));
+        info.setStatus(overall(worstOf(liveness, readiness), database));
         info.setComponents(components);
         return answer(info);
     }
@@ -93,7 +96,7 @@ public class HealthControllerImpl implements HealthController {
 
     @Override
     public HealthInfo checkHealthReadiness() {
-        return probe(READINESS, readiness(healthEndpoint.healthForPath(READINESS), this::database));
+        return probe(READINESS, readiness());
     }
 
     /** Whether the application is running. A broken application cannot recover, so it is replaced rather than kept. */
@@ -105,31 +108,15 @@ public class HealthControllerImpl implements HealthController {
         return availability.getLivenessState() == LivenessState.CORRECT ? HealthStatus.UP : HealthStatus.DOWN;
     }
 
-    /** Whether requests can be served, which needs both the application and the database it depends on. */
-    private HealthStatus readiness(HealthDescriptor group, Supplier<HealthStatus> database) {
+    /** Whether the application accepts requests. */
+    private HealthStatus readiness() {
+        HealthDescriptor group = healthEndpoint.healthForPath(READINESS);
         if (group != null) {
             return statusOf(group);
         }
-        if (availability.getReadinessState() != ReadinessState.ACCEPTING_TRAFFIC) {
-            return HealthStatus.OUT_OF_SERVICE;
-        }
-        return database.get();
-    }
-
-    /**
-     * The database's status, taken from the readiness group when that group has already checked it. Asking the
-     * indicator again would query the database twice per request, and wait for a connection twice while it is
-     * unreachable. Called from code, the health endpoint always returns a group's components, whatever the group is
-     * configured to show.
-     */
-    private HealthStatus databaseOf(HealthDescriptor readinessGroup) {
-        if (readinessGroup instanceof CompositeHealthDescriptor composite && composite.getComponents() != null) {
-            HealthDescriptor checked = composite.getComponents().get(DATABASE_INDICATOR);
-            if (checked != null) {
-                return statusOf(checked);
-            }
-        }
-        return database();
+        return availability.getReadinessState() == ReadinessState.ACCEPTING_TRAFFIC
+                ? HealthStatus.UP
+                : HealthStatus.OUT_OF_SERVICE;
     }
 
     private HealthStatus database() {
@@ -165,6 +152,14 @@ public class HealthControllerImpl implements HealthController {
             case Status status when DEGRADED.equals(status) -> HealthStatus.DEGRADED;
             default -> HealthStatus.UNKNOWN;
         };
+    }
+
+    /** A connector that serves while the database v1 needs is not up still serves v2, so it is degraded, not down. */
+    private static HealthStatus overall(HealthStatus serving, HealthStatus database) {
+        if (serving == HealthStatus.UP && database != HealthStatus.UP) {
+            return HealthStatus.DEGRADED;
+        }
+        return serving;
     }
 
     /** The status a caller has to act on when two parts disagree, which is whichever of them is the more serious. */

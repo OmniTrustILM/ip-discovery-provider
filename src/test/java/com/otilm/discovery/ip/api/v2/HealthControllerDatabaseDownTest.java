@@ -19,8 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 /**
- * The application itself is live and accepting traffic here, and only its database is unreachable. That alone has to
- * take the connector out of rotation, so this holds the readiness group to including the database.
+ * The application itself is live and accepting traffic here, and only its database is unreachable. Only v1 uses the
+ * database, and every replica shares it, so the connector stays in rotation and the whole report calls it degraded.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
@@ -55,24 +55,25 @@ class HealthControllerDatabaseDownTest {
         DATABASE_CHECKS.set(0);
     }
 
+    /** v2 discovery keeps working without the database, so the connector stays in rotation. */
     @Test
-    void answersUnavailableOnReadinessWhileTheDatabaseIsDown() throws Exception {
+    void keepsReportingReadinessWhileTheDatabaseIsDown() throws Exception {
         ResponseEntity<String> readiness = rest.getForEntity(HEALTH + "/readiness", String.class);
 
-        Assertions.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, readiness.getStatusCode());
-        Assertions
-                .assertEquals(HealthStatus.DOWN.getCode(), JSON.readTree(readiness.getBody()).path("status").asText());
+        Assertions.assertEquals(HttpStatus.OK, readiness.getStatusCode());
+        Assertions.assertEquals(HealthStatus.UP.getCode(), JSON.readTree(readiness.getBody()).path("status").asText());
     }
 
+    /** v2 still serves, so the whole report is answered with 200 and names the database as what is wrong. */
     @Test
-    void answersUnavailableOnTheWholeReportWhileTheDatabaseIsDown() throws Exception {
+    void reportsTheConnectorAsDegradedWhileTheDatabaseIsDown() throws Exception {
         ResponseEntity<String> health = rest.getForEntity(HEALTH, String.class);
         JsonNode body = JSON.readTree(health.getBody());
 
-        Assertions.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, health.getStatusCode());
-        Assertions.assertEquals(HealthStatus.DOWN.getCode(), body.path("status").asText());
+        Assertions.assertEquals(HttpStatus.OK, health.getStatusCode());
+        Assertions.assertEquals(HealthStatus.DEGRADED.getCode(), body.path("status").asText());
         Assertions.assertEquals(HealthStatus.UP.getCode(), body.at("/components/liveness/status").asText());
-        Assertions.assertEquals(HealthStatus.DOWN.getCode(), body.at("/components/readiness/status").asText());
+        Assertions.assertEquals(HealthStatus.UP.getCode(), body.at("/components/readiness/status").asText());
         Assertions.assertEquals(HealthStatus.DOWN.getCode(), body.at("/components/database/status").asText());
     }
 
@@ -95,10 +96,7 @@ class HealthControllerDatabaseDownTest {
         }
     }
 
-    /**
-     * While the database is unreachable every check waits for a connection, so the whole report checks it once and
-     * reuses the readiness group's answer for its database component.
-     */
+    /** While the database is unreachable every check waits for a connection, so the whole report checks it once. */
     @Test
     void checksTheDatabaseOncePerReport() {
         rest.getForEntity(HEALTH, String.class);

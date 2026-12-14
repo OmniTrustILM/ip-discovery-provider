@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.availability.ApplicationAvailability;
 import org.springframework.boot.availability.LivenessState;
 import org.springframework.boot.availability.ReadinessState;
-import org.springframework.boot.health.actuate.endpoint.CompositeHealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.health.actuate.endpoint.IndicatedHealthDescriptor;
@@ -77,7 +76,6 @@ class HealthControllerStatusTest {
 
     @Test
     void reportsAnApplicationRefusingTrafficAsOutOfServiceWithoutAGroup() {
-        health.put("db", reporting(Status.UP));
         when(availability.getReadinessState()).thenReturn(ReadinessState.REFUSING_TRAFFIC);
 
         HealthInfo info = controller.checkHealthReadiness();
@@ -86,13 +84,25 @@ class HealthControllerStatusTest {
         Assertions.assertEquals(503, response.getStatus());
     }
 
-    /** Readiness without a group still needs the database, and a database nothing reports on is not known to be up. */
+    /** Readiness is about the application accepting requests, so it does not ask the database. */
     @Test
-    void reportsReadinessAsUnknownWhenNothingReportsOnTheDatabase() {
+    void reportsReadinessWithoutCheckingTheDatabase() {
         HealthInfo info = controller.checkHealthReadiness();
 
-        Assertions.assertEquals(HealthStatus.UNKNOWN, info.getStatus());
-        Assertions.assertEquals(503, response.getStatus());
+        Assertions.assertEquals(HealthStatus.UP, info.getStatus());
+        Assertions.assertEquals(200, response.getStatus());
+        verify(healthEndpoint, never()).healthForPath("db");
+    }
+
+    /** A database nothing reports on is not known to be up, so a connector that serves is only degraded. */
+    @Test
+    void reportsTheConnectorAsDegradedWhenNothingReportsOnTheDatabase() {
+        HealthInfo info = controller.checkHealth();
+
+        Assertions.assertEquals(HealthStatus.UNKNOWN, info.getComponents().get("database").getStatus());
+        Assertions.assertEquals(HealthStatus.UP, info.getComponents().get("readiness").getStatus());
+        Assertions.assertEquals(HealthStatus.DEGRADED, info.getStatus());
+        Assertions.assertEquals(200, response.getStatus());
     }
 
     /** The contract treats a degraded connector as serving, so it is reported as such and answered with 200. */
@@ -106,38 +116,33 @@ class HealthControllerStatusTest {
         Assertions.assertEquals(200, response.getStatus());
     }
 
-    /** A readiness group that has already checked the database is not followed by a second check of its own. */
+    /** Only v1 needs the database, so a connector that serves without it is degraded and still answered with 200. */
     @Test
-    void reusesTheReadinessGroupsCheckOfTheDatabase() {
-        HealthDescriptor database = reporting(Status.DOWN);
-        CompositeHealthDescriptor readiness = mock(CompositeHealthDescriptor.class);
-        when(readiness.getStatus()).thenReturn(Status.DOWN);
-        when(readiness.getComponents()).thenReturn(Map.of("db", database));
+    void reportsTheConnectorAsDegradedWhileTheDatabaseIsDown() {
         health.put("liveness", reporting(Status.UP));
-        health.put("readiness", readiness);
-
-        HealthInfo info = controller.checkHealth();
-
-        Assertions.assertEquals(HealthStatus.DOWN, info.getComponents().get("database").getStatus());
-        Assertions.assertEquals(503, response.getStatus());
-        verify(healthEndpoint, never()).healthForPath("db");
-    }
-
-    /** A readiness group that leaves the database out does not hide it from the whole report. */
-    @Test
-    void checksTheDatabaseItselfWhenTheReadinessGroupLeavesItOut() {
-        CompositeHealthDescriptor readiness = mock(CompositeHealthDescriptor.class);
-        when(readiness.getStatus()).thenReturn(Status.UP);
-        when(readiness.getComponents()).thenReturn(Map.of());
-        health.put("liveness", reporting(Status.UP));
-        health.put("readiness", readiness);
+        health.put("readiness", reporting(Status.UP));
         health.put("db", reporting(Status.DOWN));
 
         HealthInfo info = controller.checkHealth();
 
         Assertions.assertEquals(HealthStatus.UP, info.getComponents().get("readiness").getStatus());
         Assertions.assertEquals(HealthStatus.DOWN, info.getComponents().get("database").getStatus());
-        Assertions.assertEquals(HealthStatus.DOWN, info.getStatus());
+        Assertions.assertEquals(HealthStatus.DEGRADED, info.getStatus());
+        Assertions.assertEquals(200, response.getStatus());
+    }
+
+    /**
+     * A connector that does not serve is reported as such, not softened to degraded because the database is down too.
+     */
+    @Test
+    void keepsReportingAConnectorThatDoesNotServeWhileTheDatabaseIsDown() {
+        health.put("liveness", reporting(Status.UP));
+        health.put("readiness", reporting(Status.OUT_OF_SERVICE));
+        health.put("db", reporting(Status.DOWN));
+
+        HealthInfo info = controller.checkHealth();
+
+        Assertions.assertEquals(HealthStatus.OUT_OF_SERVICE, info.getStatus());
         Assertions.assertEquals(503, response.getStatus());
     }
 
