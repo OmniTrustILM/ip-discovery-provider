@@ -19,7 +19,7 @@ Before either path below, prepare:
 ## With the ILM operator (recommended)
 
 The ILM operator renders the Deployment, Service and ServiceAccount from one `Connector` resource
-and registers the connector with ILM Core once it runs.
+and registers the connector with Core once it runs.
 
 1. Create the Secret `network-discovery-provider-secret` with the database credentials under the
    keys `username` and `password`, in the target namespace:
@@ -39,7 +39,7 @@ and registers the connector with ILM Core once it runs.
    ```
 
 4. Core registers the connector in the state waiting for approval. An administrator approves it in
-   ILM before a discovery can use it. If a v1 registration already holds the name
+   the platform before a discovery can use it. If a v1 registration already holds the name
    `Network-Discovery-Provider`, set another name in `spec.registration.name`; Core refuses a
    second connector with the same name.
 
@@ -50,7 +50,7 @@ hand if something still needs it; see
 The operator renders a NetworkPolicy for the connector. It restricts inbound traffic only: it admits
 traffic to the Service port from every pod in the connector's namespace and from the operator's
 pods, which check the connector's health, and drops all other inbound traffic. Outbound traffic to
-the scanned targets is not restricted. The connector's API is unauthenticated, so only ILM Core
+the scanned targets is not restricted. The connector's API is unauthenticated, so only Core
 should reach it:
 
 - Run the connector in Core's namespace, or, if Core runs in another namespace, add a NetworkPolicy
@@ -62,7 +62,7 @@ should reach it:
   the database.
 
 The operator does not deregister the connector when the resource is deleted; remove the
-registrations in ILM by hand. `deploy/operator/README.md` in the repository has the full procedure
+registrations in the platform by hand. `deploy/operator/README.md` in the repository has the full procedure
 and the placeholders.
 
 ## With Helm
@@ -104,18 +104,19 @@ Database settings:
 - The connector reads the credentials when it starts. After changing them in the Secret, restart it
   with `kubectl -n ilm rollout restart deployment network-discovery-provider-deployment`.
 
-The chart does not register the connector. Add it in ILM as a v2 connector with the URL of its
+The chart does not register the connector. Add it in the platform as a v2 connector with the URL of its
 Service, `http://network-discovery-provider-service.ilm.svc.cluster.local:8080`, and
 authentication type none; see [Integration guide](integration-guide.md#registering-the-connector).
 
 Within the ILM platform chart, the connector is the `networkDiscoveryProvider` dependency, off by
-default. The platform chart registers it as a v2 connector only, under the name
-`Network-Discovery-Provider`. A v1 registration that an earlier platform chart created stays as it
-is.
+default. The platform chart, up to and including 2.21.0, registers it as a v1 connector under the
+name `Network-Discovery-Provider`, so Discovery v2 is not available until you register v2 as well.
+Check which generation is registered and, if only v1 is, register v2 under another name, such as
+`Network-Discovery-Provider-v2`; see [Integration guide](integration-guide.md#registering-the-connector).
 
 The chart creates no NetworkPolicy, so every pod in the cluster can reach the unauthenticated
-connector API. Add a NetworkPolicy that admits only ILM Core's pods to port 8080 of the pods
-labelled `app.kubernetes.io/name: network-discovery-provider`, and leave egress open to the
+connector API. Add a NetworkPolicy that admits only Core's pods to port 8080 of the pods
+labeled `app.kubernetes.io/name: network-discovery-provider`, and leave egress open to the
 targets you scan.
 
 `deploy/charts/network-discovery-provider/README.md` in the repository lists every chart value and
@@ -127,8 +128,8 @@ described in [Configuration](configuration.md).
 ## Upgrade notes
 
 - The connector migrates its schema with Flyway on start, before it serves requests. The history
-  table is `network_schema_history` in the connector's schema. Every migration is additive, so an
-  upgrade needs no manual step. Migrations run out of order (`out-of-order`), so a migration added
+  table is `network_schema_history` in the connector's schema. The migration that 1.8.0 adds only
+  creates an index, so an upgrade from 1.7.x needs no manual step. Migrations run out of order (`out-of-order`), so a migration added
   in a maintenance release still applies after a later one.
 - Replicas that start together take turns: Flyway holds a database lock while it migrates.
 - Back up the database before an upgrade; a migration cannot be undone by downgrading the image.
@@ -145,11 +146,14 @@ described in [Configuration](configuration.md).
   pod, so with several replicas a call that reaches another pod fails its run. Upgrade with your
   saved `values.yaml` (`-f`), not `--reuse-values`, which carries the previous chart's image tag
   forward.
+- From chart 1.8.0 `global.replicaCount` is empty by default, so `replicaCount` takes effect. A
+  `values.yaml` saved from an earlier chart sets `global.replicaCount: 1`, which still overrides
+  `replicaCount`; clear it there if the local value should win.
 - From chart 1.8.0 the probes use `/v2/health/*`, which images before 1.7.0 do not serve; see
   [Health probes](configuration.md#health-probes).
 
 ## What a chart cannot do
 
-- It does not register the connector in ILM; register it by hand, or use the operator.
+- It does not register the connector in the platform; register it by hand, or use the operator.
 - It does not create the database or the database user.
 - It does not turn its proxy values into a proxy for the scans; see [Proxy](configuration.md#proxy).

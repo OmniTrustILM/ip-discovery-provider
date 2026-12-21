@@ -230,7 +230,7 @@ discovery:
     # TCP connect timeout of a single target probe in milliseconds (DISCOVERY_PROBE_CONNECT_TIMEOUT_MS). Every
     # unreachable address in a sweep waits out the whole value, so it drives the duration of a sweep. 300 keeps
     # the sweep times of 1.6.1; the connector's own default of 500 makes a long sweep about 1.7x longer, which can
-    # take it past Core's 6 h limit for a run. Leave empty to use the connector default.
+    # take a v1 run past the six hours after which Core marks it as Warning. Leave empty to use the connector default.
     connectTimeoutMs: 300
 
 javaOpts: ""

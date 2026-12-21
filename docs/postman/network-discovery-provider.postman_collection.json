@@ -437,7 +437,7 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"hosts, ports and parallel executions\", () => {",
                   "    const names = pm.response.json().map(a => a.name);",
-                  "    pm.expect(names).to.include.members([\"data_hosts\", \"data_ports\"]);",
+                  "    pm.expect(names).to.include.members([\"data_hosts\", \"data_ports\", \"data_parallelExecutions\"]);",
                   "});"
                 ]
               }
@@ -818,7 +818,7 @@
     },
     {
       "name": "6. Discovery v1 (deprecated)",
-      "description": "Attribute validation and a v1 discovery of the `scanHost` and `scanPort` target: start, read, delete. The v1 discovery runs on this connector and stores its results in its database.",
+      "description": "Attribute validation and a v1 discovery of the `scanHost` and `scanPort` target: start, wait until it completes, delete. The walkthrough stops if the discovery fails or is still running after two minutes. The v1 discovery runs on this connector and stores its results in its database.",
       "item": [
         {
           "name": "GET /v1/discoveryProvider/IP-Hostname/attributes",
@@ -1010,15 +1010,19 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const discovery = pm.response.json();",
-                  "pm.test(\"in progress\", () => pm.expect(discovery.status).to.eql(\"inProgress\"));",
-                  "pm.environment.set(\"v1DiscoveryUuid\", discovery.uuid);"
+                  "pm.test(\"in progress or completed\", () => pm.expect(discovery.status).to.be.oneOf([\"inProgress\", \"completed\"]));",
+                  "pm.environment.set(\"v1DiscoveryUuid\", discovery.uuid);",
+                  "pm.collectionVariables.set(\"v1Polls\", 0);",
+                  "if (pm.response.code !== 200) {",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
                 ]
               }
             }
           ]
         },
         {
-          "name": "POST /v1/discoveryProvider/discover/{uuid} (read)",
+          "name": "POST /v1/discoveryProvider/discover/{uuid} (wait until completed)",
           "request": {
             "method": "POST",
             "header": [
@@ -1055,8 +1059,19 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"in progress or completed\", () => pm.expect(pm.response.json().status).to.be.oneOf([\"inProgress\", \"completed\"]));"
+                  "// Deleting a discovery does not stop its worker, so wait for it to end, up to 60 polls 2 s apart.",
+                  "const status = pm.response.code === 200 ? pm.response.json().status : \"unreadable\";",
+                  "const polls = Number(pm.collectionVariables.get(\"v1Polls\")) + 1;",
+                  "pm.collectionVariables.set(\"v1Polls\", polls);",
+                  "if (status === \"inProgress\" && polls < 60) {",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "    setTimeout(() => {}, 2000);",
+                  "} else {",
+                  "    pm.test(\"completed\", () => pm.expect(status).to.eql(\"completed\"));",
+                  "    if (status !== \"completed\") {",
+                  "        pm.execution.setNextRequest(null);",
+                  "    }",
+                  "}"
                 ]
               }
             }
@@ -1137,6 +1152,12 @@
           ]
         }
       ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "v1Polls",
+      "value": "0"
     }
   ]
 }

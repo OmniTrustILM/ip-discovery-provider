@@ -7,7 +7,7 @@ sidebar_position: 1
 The Network Discovery Provider finds TLS certificates on the network. It connects to the hosts,
 address ranges and subnets a discovery names, on the ports it names, completes the TLS handshake
 far enough to read the certificate chain each server presents, and hands the certificates, and the
-public keys they carry, to ILM.
+public keys they carry, to the platform.
 
 It reaches whatever its pods can reach: inside the organization it finds certificates on
 applications and sites that are not exposed to the internet, and with internet access it finds them
@@ -15,7 +15,7 @@ on any public address.
 
 ## What it connects to
 
-- **ILM Core** calls the connector to create and run discoveries.
+- **Core** calls the connector to create and run discoveries.
 - **The scanned targets.** The connector opens outbound TCP connections to every host and port a
   discovery names and speaks TLS on them. It sends no application data: it reads the certificates
   from the handshake and closes the connection. It needs no special network capabilities, only
@@ -24,7 +24,7 @@ on any public address.
 
 ## Supported functions
 
-The connector serves both generations of the Discovery Provider at one URL. ILM registers each
+The connector serves both generations of the Discovery Provider at one URL. The platform registers each
 generation as a connector of its own.
 
 | Item | Value |
@@ -33,18 +33,19 @@ generation as a connector of its own.
 | v2 resources | `certificates`, and `keys`: the public keys of the certificates found |
 | v1 function group | `discoveryProvider`, kind `IP-Hostname`; deprecated |
 | Targets | IP address, hostname, IP address range (`10.1.1.20-10.1.1.150`) and CIDR subnet (`172.16.1.0/24`), on single ports or port ranges; 443 when no port is given |
-| Parallelism | 1 to 1000 probes at once per discovery |
+| Parallelism | Probes at once per discovery: 1 to 1000 for v2, 1 to 100 for v1 |
 
 ### Discovery v2 and v1
 
-**Discovery Provider v2** is the current generation. ILM drives a v2 discovery in slices: each call
+**Discovery Provider v2** is the current generation. Core drives a v2 discovery in slices: each call
 asks the connector to scan the next part of the targets and returns what it found, together with a
-checkpoint that ILM keeps. Any replica of the connector can serve the next call, a discovery can be
+checkpoint that Core keeps. Any replica of the connector can serve the next call, a discovery can be
 stopped and resumed, and a run survives a restart of the connector.
 
 **Discovery Provider v1** is deprecated and will be removed. A v1 discovery runs on the replica that
-accepted it, from start to end, and stores its results in the connector's database until ILM
-collects them. The ILM operator and the ILM platform chart register v2 only.
+accepted it, from start to end, and stores its results in the connector's database until Core
+collects them. The ILM operator registers v2 only. The ILM platform chart, up to and including
+2.21.0, registers v1 only; see [Integration guide](integration-guide.md#registering-the-connector).
 
 ## Requirements
 
@@ -78,7 +79,8 @@ Discovery v2 keeps no results in the database.
 ## Limitations
 
 - A v1 discovery is bound to the replica that accepted it. If that pod stops, the discovery stays in
-  progress and never completes; create it again. Discovery v2 has no such limit.
+  progress: by default Core marks it `Warning` after six hours and `Failed` after twelve. Create
+  it again. Discovery v2 has no such limit.
 - The connector reads only certificates that a server presents in a TLS handshake. It does not
   speak STARTTLS, so mail and directory services that upgrade a plain connection are not read.
 - The proxy values of the Helm chart (`httpProxy`, `httpsProxy`, `noProxy`) do not route the

@@ -71,6 +71,18 @@ kubectl -n <NAMESPACE> get deploy,pods,svc -l app.kubernetes.io/name=network-dis
 Watch it become `Running` and, if `registration` is set, registered:
 
 ```bash
+kubectl -n <NAMESPACE> describe connector network-discovery-provider
+```
+
+The operator registers the connector after the pod runs, so registration can
+fail on its own. Once registered, `status.registration.uuid` holds the
+connector's UUID in the platform. A failed registration shows the condition
+reason `RegistrationFailed` with the platform's answer, and an event of the
+same name.
+
+For start-up failures, read the pod log:
+
+```bash
 kubectl -n <NAMESPACE> logs deploy/network-discovery-provider -f
 ```
 

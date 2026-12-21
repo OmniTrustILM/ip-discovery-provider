@@ -41,12 +41,14 @@ The defaults suit most installations. Every value must be positive.
   of earlier releases; the connector's own default of `500` makes a long sweep about 1.7 times
   longer. Clear `discovery.probe.connectTimeoutMs` to use the connector default.
 - `DISCOVERY_PROBE_TOTAL_TIMEOUT_MS` and `DISCOVERY_SLICE_SCAN_BUDGET_MS` together must not exceed
-  `18000`, so that a results call answers within the 20 seconds ILM Core allows it.
+  `18000`, so that a results call answers within the 20 seconds Core allows it.
 - `DISCOVERY_SLICE_MAX_CONCURRENT` bounds memory: each concurrent slice holds a page of results.
   Beyond it a results call is answered as busy and Core retries it. Lower it, or raise the memory
   and the heap, when the connector runs short of memory; see [Overview](overview.md#sizing).
 - `DISCOVERY_SLICE_MAX_PROBES_IN_FLIGHT` bounds open sockets across all slices of an instance. A
-  slice that finds none free launches fewer probes rather than failing.
+  slice that finds none free launches fewer probes rather than failing. A slice that finds none free
+  for its whole budget still launches one, so the limit can be exceeded by one probe per running
+  slice.
 - `DISCOVERY_SLICE_MAX_ABANDONED_PROBES` bounds probe threads blocked past their deadline, such as a
   host-name lookup that cannot be interrupted.
 

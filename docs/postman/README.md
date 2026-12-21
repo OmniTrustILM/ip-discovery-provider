@@ -54,8 +54,10 @@ The environment holds no secrets.
 4. **Discovery v2: metadata**: the resources a run discovers and the run attributes.
 5. **Discovery v2: run walkthrough**: initiate, status, stop, resume, one results slice, status
    and cancel, the way ILM Core drives a run. Run it in order; it can be run again at any time.
-6. **Discovery v1 (deprecated)**: attribute validation, then a v1 discovery that is started, read
-   and deleted.
+6. **Discovery v1 (deprecated)**: attribute validation, then a v1 discovery that is started,
+   polled every 2 seconds until it completes, and deleted. Deleting a v1 discovery does not stop
+   its scan, so the walkthrough stops instead of deleting when the discovery fails or is still
+   running after two minutes.
 
 The discovery folders open real TLS connections to `scanHost` and `scanPort`. Point them only at
 hosts you are allowed to scan.

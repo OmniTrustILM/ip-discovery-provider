@@ -1,4 +1,11 @@
 {{- if .Values.autoscaling.enabled }}
+{{- $requests := dig "requests" dict (.Values.image.resources | default dict) }}
+{{- if and .Values.autoscaling.targetCPUUtilizationPercentage (not $requests.cpu) }}
+{{- fail "autoscaling.targetCPUUtilizationPercentage needs image.resources.requests.cpu: the autoscaler measures utilization against the request" }}
+{{- end }}
+{{- if and .Values.autoscaling.targetMemoryUtilizationPercentage (not $requests.memory) }}
+{{- fail "autoscaling.targetMemoryUtilizationPercentage needs image.resources.requests.memory: the autoscaler measures utilization against the request" }}
+{{- end }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

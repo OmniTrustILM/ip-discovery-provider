@@ -5,11 +5,11 @@ sidebar_position: 4
 # Integration guide
 
 The connector needs nothing prepared on the systems it scans: it only connects to them. This guide
-registers it in ILM and runs a discovery through it.
+registers it in the platform and runs a discovery through it.
 
 ## Registering the connector
 
-The connector serves two generations of the Discovery Provider at one URL, and ILM registers each
+The connector serves two generations of the Discovery Provider at one URL, and the platform registers each
 generation as a connector of its own:
 
 | Registration | Serves | Discovered from |
@@ -17,18 +17,20 @@ generation as a connector of its own:
 | v2 | Discovery Provider v2: resources `certificates` and `keys`, stop and resume | `GET /v2/info` |
 | v1 | Discovery Provider v1, kind `IP-Hostname`; deprecated | `GET /v1` |
 
-Register v2. The ILM operator registers it when its manifest keeps the `registration` block, and
-the ILM platform chart registers it when it deploys the connector. Register v1 only if something
-still needs it. In the examples below the connector runs in the namespace `ilm`; with Helm its
+Register v2. The ILM operator registers it when its manifest keeps the `registration` block. The
+ILM platform chart, up to and including 2.21.0, registers the v1 generation only, under the name
+`Network-Discovery-Provider`. After installing with it, open that connector under **Connectors**,
+check its version, and if only v1 is registered, register v2 as below under another name. Register
+v1 yourself only if something still needs it. In the examples below the connector runs in the namespace `ilm`; with Helm its
 Service is `network-discovery-provider-service`, with the operator it is
 `network-discovery-provider`.
 
 Through the API, with the Core API URL including its `/api` prefix:
 
 ```bash
-# v2 generation; not needed when the operator or the platform chart registered it
+# v2 generation; not needed when the operator registered it
 curl -X POST -H "Content-Type: application/json" \
-  --data '{"name": "Network-Discovery-Provider", "version": "v2", "url": "http://network-discovery-provider-service.ilm.svc.cluster.local:8080", "authType": "none", "customAttributes": []}' \
+  --data '{"name": "Network-Discovery-Provider-v2", "version": "v2", "url": "http://network-discovery-provider-service.ilm.svc.cluster.local:8080", "authType": "none", "customAttributes": []}' \
   <ILM_CORE_API_URL>/v2/connector/register
 
 # v1 generation (deprecated), only if still needed
@@ -37,22 +39,29 @@ curl -X POST -H "Content-Type: application/json" \
   <ILM_CORE_API_URL>/v1/connector/register
 ```
 
+A connector registered through the API above, or by the operator, waits for approval. An
+administrator approves it in the platform before a discovery can use it.
+
 Through the ILM web interface, open **Connectors**, add a connector with the same URL and
-authentication type **No Auth**, and pick the **v2** tab, or the **v1** tab for the deprecated
-generation.
+authentication type **None**, and pick the **v2** tab, or the **v1** tab for the deprecated
+generation. A connector added there is connected at once, with no approval step.
 
-A registered connector waits for approval. An administrator approves it in ILM before a discovery
-can use it. The connector accepts calls without authentication, so keep it reachable only from ILM
-Core; see [Deployment](deployment.md) for the NetworkPolicy to add.
+The connector accepts calls without authentication, so keep it reachable only from Core; see
+[Deployment](deployment.md) for the NetworkPolicy to add.
 
-An installation may already have a v1 registration, as earlier platform charts created one under
-the name `Network-Discovery-Provider`. ILM refuses a second connector with the same name, whatever
+An installation may already have a v1 registration, as the platform chart creates one under the name
+`Network-Discovery-Provider`. The platform refuses a second connector with the same name, whatever
 its version, so give the v2 registration another name, for example `Network-Discovery-Provider-v2`;
 with the operator, set it in `spec.registration.name`.
 
 ## Running a discovery
 
-On the v2 registration, create a discovery in ILM:
+The user who creates the discovery needs permission to create certificates and to create keys, in
+addition to permission for discoveries. Core checks each when it imports what the discovery found:
+without one of them, the discovery ends in the state `Warning` and that half of the inventory is
+not imported.
+
+On the v2 registration, create a discovery in the platform:
 
 1. Open **Discoveries** and add a discovery.
 2. Choose this connector as the **Discovery Provider**, and the resources **Certificate** and
@@ -64,8 +73,8 @@ On the v2 registration, create a discovery in ILM:
      scans both of its addresses, and a `/32`, which scans the one host it names.
    - **Ports**, optional: one port (`443`) or range (`9000-10000`) per entry; empty scans 443.
    - **Number of parallel executions**, optional: how many probes run at once, from 1 to 1000.
-4. Create the discovery. ILM drives it in slices and shows its progress. It can be stopped, resumed
-   and cancelled while it runs.
+4. Create the discovery. Core drives it in slices and shows its progress. It can be stopped, resumed
+   and canceled while it runs.
 
 A discovery probes every combination of a host and a port, so a wide subnet with a wide port range is
 a large scan: ports `1-65535` against a `/24` are over sixteen million probes. Narrow either side
@@ -81,21 +90,22 @@ shows the same steps through the API.
 
 On a v1 registration, the discovery takes the kind `IP-Hostname` and the attributes
 **IPs/Hostnames** (comma-separated), **Ports**, **All Ports?** and **Number of parallel
-executions**, and discovers certificates only.
+executions** (1 to 100), and discovers certificates only.
 
 ## Verification
 
 - `GET /v2/health` on the connector reports `UP` with the state of the database connection;
   `/v2/health/liveness` and `/v2/health/readiness` serve the probes.
 - `GET /v2/info` lists the v2 interfaces, including `discovery` v2 with `discoveryStopResume`.
-- In ILM, the registration shows the connector as connected after approval.
-- A discovery of a host you know serves TLS, for example an ILM endpoint on port 443, completes with
+- In the platform, the registration shows the connector as connected after approval.
+- A discovery of a host you know serves TLS, for example a platform endpoint on port 443, completes with
   its certificate.
 
 ## Known limitations
 
 - A v1 discovery is bound to the replica that accepted it. If that pod stops, the discovery stays in
-  progress and never completes; create it again. Discovery v2 continues on another replica.
+  progress: by default Core marks it `Warning` after six hours and `Failed` after twelve. Create
+  it again. Discovery v2 continues on another replica.
 - The connector reads the certificates a server presents in a TLS handshake. It does not speak
   STARTTLS.
 - The `HTTP_PROXY` and `HTTPS_PROXY` variables do not route the scans; see

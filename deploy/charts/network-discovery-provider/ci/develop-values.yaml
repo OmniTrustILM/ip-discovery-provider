@@ -10,6 +10,16 @@
 image:
   tag: ci-test
   pullPolicy: IfNotPresent
+  # Requests let the install below exercise the autoscaler as well.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 512M
+
+autoscaling:
+  enabled: true
+  # Each pod below carries its own database sidecar, so it stays at one.
+  maxReplicas: 1
 
 # The shared chart test job provides only the kind cluster, no database. A
 # PostgreSQL sidecar in the connector pod stands in for it, reached on
@@ -32,3 +42,7 @@ sidecarContainers:
         value: ilmuser
       - name: POSTGRES_PASSWORD
         value: your-strong-password
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
