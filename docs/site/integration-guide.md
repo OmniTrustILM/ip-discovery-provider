@@ -17,13 +17,10 @@ generation as a connector of its own:
 | v2 | Discovery Provider v2: resources `certificates` and `keys`, stop and resume | `GET /v2/info` |
 | v1 | Discovery Provider v1, kind `IP-Hostname`; deprecated | `GET /v1` |
 
-Register v2. The ILM operator registers it when its manifest keeps the `registration` block. The
-ILM platform chart, up to and including 2.21.0, registers the v1 generation only, under the name
-`Network-Discovery-Provider`. After installing with it, open that connector under **Connectors**,
-check its version, and if only v1 is registered, register v2 as below under another name. Register
-v1 yourself only if something still needs it. In the examples below the connector runs in the namespace `ilm`; with Helm its
-Service is `network-discovery-provider-service`, with the operator it is
-`network-discovery-provider`.
+Register v2. The ILM operator registers it when its manifest keeps the `registration` block.
+Register v1 yourself only if something still needs it. In the examples below the connector runs in
+the namespace `ilm`; with Helm its Service is `network-discovery-provider-service`, with the
+operator it is `network-discovery-provider`.
 
 Through the API, with the Core API URL including its `/api` prefix:
 
@@ -49,7 +46,7 @@ generation. A connector added there is connected at once, with no approval step.
 The connector accepts calls without authentication, so keep it reachable only from Core; see
 [Deployment](deployment.md) for the NetworkPolicy to add.
 
-An installation may already have a v1 registration, as the platform chart creates one under the name
+An installation may already have a v1 registration, for example under the name
 `Network-Discovery-Provider`. The platform refuses a second connector with the same name, whatever
 its version, so give the v2 registration another name, for example `Network-Discovery-Provider-v2`;
 with the operator, set it in `spec.registration.name`.
@@ -120,4 +117,4 @@ executions** (1 to 100), and discovers certificates only.
 | A sweep over an address range takes very long | Every unreachable address waits out the connect timeout. Lower `DISCOVERY_PROBE_CONNECT_TIMEOUT_MS`, narrow the targets, or raise the parallel executions. |
 | Results calls are answered as busy and the discovery slows down | The instance serves `DISCOVERY_SLICE_MAX_CONCURRENT` slices already, or too many probes are stuck past their deadline. Add replicas, or see [Tuning the scanner](configuration.md#tuning-the-scanner). |
 | The pod runs out of memory during large discoveries | Concurrent slices hold their result pages in memory. Raise the memory and the heap, or lower `DISCOVERY_SLICE_MAX_CONCURRENT`; see [Overview](overview.md#sizing). |
-| No discovery provider is offered for a v2 discovery | Only the v1 generation is registered. Register v2 as shown in [Registering the connector](#registering-the-connector). |
+| No discovery provider is offered for a v2 discovery | The v2 connector is not approved under **Connectors**, Core is older than 2.21.0, or only the v1 generation is registered. Approve it, upgrade Core, or register v2 as shown in [Registering the connector](#registering-the-connector). |
