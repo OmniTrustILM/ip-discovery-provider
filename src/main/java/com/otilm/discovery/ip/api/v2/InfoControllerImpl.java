@@ -6,7 +6,6 @@ import com.otilm.api.model.client.connector.v2.ConnectorInterface;
 import com.otilm.api.model.client.connector.v2.ConnectorInterfaceInfo;
 import com.otilm.api.model.client.connector.v2.FeatureFlag;
 import com.otilm.api.model.client.connector.v2.InfoResponse;
-import com.otilm.discovery.ip.Application;
 import com.otilm.discovery.ip.ConnectorV2Api;
 import java.util.List;
 import org.springframework.boot.info.BuildProperties;
@@ -33,7 +32,7 @@ public class InfoControllerImpl implements InfoController {
     @Override
     public InfoResponse getConnectorInfo() {
         ConnectorInfo connector = new ConnectorInfo();
-        connector.setId(Application.class.getPackageName());
+        connector.setId("network-discovery-provider");
         connector.setName("Network Discovery Provider");
         connector.setVersion(buildProperties.getVersion());
 

@@ -4,7 +4,7 @@
   "body" : {
     "connector" : {
       "description" : null,
-      "id" : "com.otilm.discovery.ip",
+      "id" : "network-discovery-provider",
       "metadata" : null,
       "name" : "Network Discovery Provider",
       "version" : "<version>"

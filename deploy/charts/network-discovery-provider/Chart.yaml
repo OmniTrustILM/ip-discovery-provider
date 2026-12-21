@@ -1,0 +1,31 @@
+annotations:
+  category: trustLifecycleManagement
+apiVersion: v2
+appVersion: 1.8.0
+name: network-discovery-provider
+description: A Helm chart for Network Discovery Provider for ILM platform.
+home: https://github.com/OmniTrustILM/ilm
+icon: https://raw.githubusercontent.com/OmniTrustILM/ilm/main/icon/ot-icon-color.svg
+dependencies:
+  - name: ilm-lib
+    repository: oci://hub.omnitrustregistry.com/ilm-helm
+    version: 1.4.2-2-develop
+keywords:
+  - ilm
+  - trust
+  - management
+  - lifecycle
+  - platform
+  - network
+  - discovery
+  - provider
+maintainers:
+  - name: OmniTrustILM
+    email: ilm@omnitrust.com
+    url: https://github.com/OmniTrustILM/ip-discovery-provider
+type: application
+sources:
+  - https://github.com/OmniTrustILM/ilm
+  - https://omnitrust.com
+  - https://docs.otilm.com
+version: 1.8.0-develop
