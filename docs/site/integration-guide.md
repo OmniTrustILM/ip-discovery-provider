@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 # Integration guide
@@ -99,7 +99,7 @@ executions**, and discovers certificates only.
 - The connector reads the certificates a server presents in a TLS handshake. It does not speak
   STARTTLS.
 - The `HTTP_PROXY` and `HTTPS_PROXY` variables do not route the scans; see
-  [Deployment](deployment.md#proxy).
+  [Configuration](configuration.md#proxy).
 
 ## Troubleshooting
 
@@ -108,6 +108,6 @@ executions**, and discovers certificates only.
 | The pod restarts during start-up | The connector cannot reach the database or migrate its schema. The log names the cause: a wrong `JDBC_URL`, wrong credentials, or a user that may not create the schema. |
 | Every target of a discovery counts as empty | Nothing listens on the given ports, the services there do not speak TLS, or a NetworkPolicy or firewall drops the connector's outbound traffic. |
 | A sweep over an address range takes very long | Every unreachable address waits out the connect timeout. Lower `DISCOVERY_PROBE_CONNECT_TIMEOUT_MS`, narrow the targets, or raise the parallel executions. |
-| Results calls are answered as busy and the discovery slows down | The instance serves `DISCOVERY_SLICE_MAX_CONCURRENT` slices already, or too many probes are stuck past their deadline. Add replicas, or see [Tuning the scanner](deployment.md#tuning-the-scanner). |
+| Results calls are answered as busy and the discovery slows down | The instance serves `DISCOVERY_SLICE_MAX_CONCURRENT` slices already, or too many probes are stuck past their deadline. Add replicas, or see [Tuning the scanner](configuration.md#tuning-the-scanner). |
 | The pod runs out of memory during large discoveries | Concurrent slices hold their result pages in memory. Raise the memory and the heap, or lower `DISCOVERY_SLICE_MAX_CONCURRENT`; see [Overview](overview.md#sizing). |
 | No discovery provider is offered for a v2 discovery | Only the v1 generation is registered. Register v2 as shown in [Registering the connector](#registering-the-connector). |

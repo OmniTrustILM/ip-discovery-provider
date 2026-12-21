@@ -29,10 +29,11 @@ For more information regarding the `Discovery`, please refer to the [documentati
 
 ## Documentation and deployment
 
-- [`docs/site/`](docs/site/overview.md): overview, [deployment](docs/site/deployment.md) and [integration guide](docs/site/integration-guide.md).
+- [`docs/site/`](docs/site/overview.md): overview, [deployment](docs/site/deployment.md), [configuration](docs/site/configuration.md) and [integration guide](docs/site/integration-guide.md).
 - [`deploy/charts/network-discovery-provider/`](deploy/charts/network-discovery-provider): the Helm chart, published to `oci://hub.omnitrustregistry.com/ilm-helm/network-discovery-provider`.
 - [`deploy/operator/`](deploy/operator/README.md): the `Connector` resource for the ILM operator.
 - [`connector.yaml`](connector.yaml): the connector descriptor; the connector id is `network-discovery-provider`.
+- [`docs/postman/`](docs/postman/README.md): a Postman collection for testing a locally running connector by hand.
 
 ## Docker container
 

@@ -70,7 +70,7 @@ across the default 32 concurrent slices that is about 240 MB when runs use paral
 590 MB at parallelism 1000, and about 750 MB at parallelism 1000 with 10 MiB result pages, on top of
 the connector's own footprint. Size the memory and the Java heap (`JAVA_OPTS`) for the largest runs
 you expect, or lower `DISCOVERY_SLICE_MAX_CONCURRENT`; see
-[Deployment](deployment.md#tuning-the-scanner).
+[Configuration](configuration.md#tuning-the-scanner).
 
 The database figure assumes about 40,000 certificates found by v1 discoveries, at about 3 KiB each.
 Discovery v2 keeps no results in the database.
@@ -82,11 +82,12 @@ Discovery v2 keeps no results in the database.
 - The connector reads only certificates that a server presents in a TLS handshake. It does not
   speak STARTTLS, so mail and directory services that upgrade a plain connection are not read.
 - The proxy values of the Helm chart (`httpProxy`, `httpsProxy`, `noProxy`) do not route the
-  scans; Java proxy properties in `JAVA_OPTS` do. See [Deployment](deployment.md#proxy).
+  scans; Java proxy properties in `JAVA_OPTS` do. See [Configuration](configuration.md#proxy).
 - The image carries a reduced Java runtime. Java options that need a module outside it stop the
-  connector from starting; see [Deployment](deployment.md#java-runtime).
+  connector from starting; see [Configuration](configuration.md#java-runtime).
 
 ## Further reading
 
 - [Deployment](deployment.md)
+- [Configuration](configuration.md)
 - [Integration guide](integration-guide.md)

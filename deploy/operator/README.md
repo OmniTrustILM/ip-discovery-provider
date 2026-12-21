@@ -131,7 +131,7 @@ in who reconciles the resulting Deployment:
   metrics are served at `/v1/metrics`.
 - The tuning variables of the scanner (`DISCOVERY_PROBE_*`,
   `DISCOVERY_SLICE_*`) can be added to `spec.env`; see
-  [`docs/site/deployment.md`](../../docs/site/deployment.md#configuration-reference).
+  [`docs/site/configuration.md`](../../docs/site/configuration.md#configuration-reference).
 - Registration runs once. The operator does not deregister on CR delete;
   remove the Core-side connector registrations by hand if the CR is deleted.
 - Deleting the CR leaves the database and the Secret in place.
