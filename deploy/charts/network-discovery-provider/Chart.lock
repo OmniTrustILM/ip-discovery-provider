@@ -1,0 +1,6 @@
+dependencies:
+- name: ilm-lib
+  repository: oci://hub.omnitrustregistry.com/ilm-helm
+  version: 1.4.2-2-develop
+digest: sha256:71f97448ad09365d73c90ab7aa027e06ee41bcad367984db547ceb5d7b3f6111
+generated: "2026-12-21T17:45:38.308097+01:00"

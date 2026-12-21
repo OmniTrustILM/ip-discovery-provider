@@ -1,0 +1,1163 @@
+{
+  "info": {
+    "_postman_id": "df0b0a6c-49d3-5ebe-b37c-6e773c3f4529",
+    "name": "Network Discovery Provider",
+    "description": "Manual test collection for the Network Discovery Provider connector's own HTTP interface: connector info, health and metrics, the v2 attributes registry, a Discovery v2 run as ILM Core drives it, and the deprecated v1 Discovery Provider.\n\nSee `docs/postman/README.md` for how to start the connector locally, the variables to fill in, and how to run it with `newman`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Connector baseline",
+      "description": "Identity, health and metrics. These answer as soon as the connector is up.",
+      "item": [
+        {
+          "name": "GET /v2/info",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/info",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "info"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const info = pm.response.json();",
+                  "pm.test(\"connector id is network-discovery-provider\", () => pm.expect(info.connector.id).to.eql(\"network-discovery-provider\"));",
+                  "pm.test(\"discovery v2 with stop and resume\", () => {",
+                  "    const discovery = info.interfaces.find(i => i.code === \"discovery\");",
+                  "    pm.expect(discovery.version).to.eql(\"v2\");",
+                  "    pm.expect(discovery.features).to.include(\"discoveryStopResume\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v2/health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/health",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"UP, with the database as a component\", () => {",
+                  "    const health = pm.response.json();",
+                  "    pm.expect(health.status).to.eql(\"UP\");",
+                  "    pm.expect(health.components.database.status).to.eql(\"UP\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v2/health/liveness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/health/liveness",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "health",
+                "liveness"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v2/health/readiness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/health/readiness",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "health",
+                "readiness"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v1/metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/metrics",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "metrics"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Prometheus text\", () => pm.expect(pm.response.text()).to.include(\"# HELP\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Legacy v1 endpoints",
+      "description": "The v1 info and health endpoints, still served for older platform versions.",
+      "item": [
+        {
+          "name": "GET /v1 (supported functions)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v1",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"discoveryProvider, kind IP-Hostname\", () => {",
+                  "    const group = pm.response.json().find(g => g.functionGroupCode === \"discoveryProvider\");",
+                  "    pm.expect(group.kinds).to.include(\"IP-Hostname\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v1/health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/health",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ok\", () => pm.expect(pm.response.json().status).to.eql(\"ok\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Attributes v2",
+      "description": "The connector's attribute registry: the run attributes of a v2 discovery and the help text.",
+      "item": [
+        {
+          "name": "GET /v2/attributes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/attributes",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "attributes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"holds the hosts and ports attributes\", () => {",
+                  "    const names = pm.response.json().definitions.map(a => a.name);",
+                  "    pm.expect(names).to.include.members([\"data_hosts\", \"data_ports\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v2/attributes/{uuid} (hosts)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/attributes/2cc7b1ee-7656-4844-a651-aed2300b750b",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "attributes",
+                "2cc7b1ee-7656-4844-a651-aed2300b750b"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"data_hosts\", () => pm.expect(pm.response.json().name).to.eql(\"data_hosts\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v2/attributes/{uuid} (unknown)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/attributes/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "attributes",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v2/attributes/callback (no callback defined)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/attributes/callback",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "attributes",
+                "callback"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"connectorInterface\": \"discovery\",\n  \"interfaceVersion\": \"v2\",\n  \"attributeUuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\",\n  \"attributeName\": \"data_hosts\",\n  \"contextAttributes\": [],\n  \"currentAttributes\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Discovery v2: metadata",
+      "description": "What a v2 discovery can find and how it is configured.",
+      "item": [
+        {
+          "name": "GET /v2/discoveryProvider/resources",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/resources",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "resources"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"certificates and keys\", () => {",
+                  "    pm.expect(pm.response.json().map(r => r.resource)).to.have.members([\"certificates\", \"keys\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v2/discoveryProvider/attributes (run attributes)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/attributes",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "attributes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"hosts, ports and parallel executions\", () => {",
+                  "    const names = pm.response.json().map(a => a.name);",
+                  "    pm.expect(names).to.include.members([\"data_hosts\", \"data_ports\", \"data_parallelExecutions\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v2/discoveryProvider/certificates/attributes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/certificates/attributes",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "certificates",
+                "attributes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"no resource attributes\", () => pm.expect(pm.response.json()).to.eql([]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Discovery v2: run walkthrough",
+      "description": "Scans the target in `scanHost` and `scanPort` the way ILM Core drives a run: initiate, status, stop, resume, one results slice, status, cancel. Core keeps the checkpoint; here the environment does. Run the folder in order.",
+      "item": [
+        {
+          "name": "POST /v2/discoveryProvider/discoveries/initiate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/discoveries/initiate",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "discoveries",
+                "initiate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runId\": \"{{runId}}\",\n  \"resources\": [\"certificates\", \"keys\"],\n  \"deliveryModes\": [\"checkpointed\"],\n  \"attributes\": [\n    {\"uuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\", \"name\": \"data_hosts\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"acc48fc4-803e-45b1-951f-02764abcbbe8\", \"name\": \"data_ports\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanPort}}\"}]}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set(\"runId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "const started = pm.response.json();",
+                  "pm.test(\"checkpointed and stoppable\", () => {",
+                  "    pm.expect(started.deliveryMode).to.eql(\"checkpointed\");",
+                  "    pm.expect(started.stoppable).to.eql(true);",
+                  "    pm.expect(started.checkpoint).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.environment.set(\"checkpoint\", JSON.stringify(pm.response.json().checkpoint));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v2/discoveryProvider/discoveries/status (running)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/discoveries/status",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "discoveries",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runId\": \"{{runId}}\",\n  \"resources\": [\"certificates\", \"keys\"],\n  \"deliveryModes\": [\"checkpointed\"],\n  \"attributes\": [\n    {\"uuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\", \"name\": \"data_hosts\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"acc48fc4-803e-45b1-951f-02764abcbbe8\", \"name\": \"data_ports\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanPort}}\"}]}\n  ],\n  \"checkpoint\": {{checkpoint}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"running\", () => pm.expect(pm.response.json().state).to.eql(\"running\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v2/discoveryProvider/discoveries/stop",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/discoveries/stop",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "discoveries",
+                "stop"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runId\": \"{{runId}}\",\n  \"resources\": [\"certificates\", \"keys\"],\n  \"deliveryModes\": [\"checkpointed\"],\n  \"attributes\": [\n    {\"uuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\", \"name\": \"data_hosts\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"acc48fc4-803e-45b1-951f-02764abcbbe8\", \"name\": \"data_ports\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanPort}}\"}]}\n  ],\n  \"checkpoint\": {{checkpoint}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v2/discoveryProvider/discoveries/resume",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/discoveries/resume",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "discoveries",
+                "resume"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runId\": \"{{runId}}\",\n  \"resources\": [\"certificates\", \"keys\"],\n  \"deliveryModes\": [\"checkpointed\"],\n  \"attributes\": [\n    {\"uuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\", \"name\": \"data_hosts\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"acc48fc4-803e-45b1-951f-02764abcbbe8\", \"name\": \"data_ports\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanPort}}\"}]}\n  ],\n  \"checkpoint\": {{checkpoint}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "pm.test(\"checkpointed\", () => pm.expect(pm.response.json().deliveryMode).to.eql(\"checkpointed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v2/discoveryProvider/discoveries/results",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/discoveries/results",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "discoveries",
+                "results"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runId\": \"{{runId}}\",\n  \"resources\": [\"certificates\", \"keys\"],\n  \"deliveryModes\": [\"checkpointed\"],\n  \"attributes\": [\n    {\"uuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\", \"name\": \"data_hosts\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"acc48fc4-803e-45b1-951f-02764abcbbe8\", \"name\": \"data_ports\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanPort}}\"}]}\n  ],\n  \"checkpoint\": {{checkpoint}},\n  \"afterSequence\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test(\"items and a new checkpoint\", () => {",
+                  "    pm.expect(page.items).to.be.an(\"array\");",
+                  "    pm.expect(page.checkpoint).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.environment.set(\"checkpoint\", JSON.stringify(pm.response.json().checkpoint));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v2/discoveryProvider/discoveries/status (after the slice)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/discoveries/status",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "discoveries",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runId\": \"{{runId}}\",\n  \"resources\": [\"certificates\", \"keys\"],\n  \"deliveryModes\": [\"checkpointed\"],\n  \"attributes\": [\n    {\"uuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\", \"name\": \"data_hosts\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"acc48fc4-803e-45b1-951f-02764abcbbe8\", \"name\": \"data_ports\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanPort}}\"}]}\n  ],\n  \"checkpoint\": {{checkpoint}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"progress reported\", () => pm.expect(pm.response.json().progress.targetsTotal).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v2/discoveryProvider/discoveries/cancel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v2/discoveryProvider/discoveries/cancel",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v2",
+                "discoveryProvider",
+                "discoveries",
+                "cancel"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runId\": \"{{runId}}\",\n  \"resources\": [\"certificates\", \"keys\"],\n  \"deliveryModes\": [\"checkpointed\"],\n  \"attributes\": [\n    {\"uuid\": \"2cc7b1ee-7656-4844-a651-aed2300b750b\", \"name\": \"data_hosts\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"acc48fc4-803e-45b1-951f-02764abcbbe8\", \"name\": \"data_ports\", \"contentType\": \"string\", \"version\": \"v3\",\n     \"content\": [{\"contentType\": \"string\", \"data\": \"{{scanPort}}\"}]}\n  ],\n  \"checkpoint\": {{checkpoint}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Discovery v1 (deprecated)",
+      "description": "Attribute validation and a v1 discovery of the `scanHost` and `scanPort` target: start, wait until it completes, delete. The walkthrough stops if the discovery fails or is still running after two minutes. The v1 discovery runs on this connector and stores its results in its database.",
+      "item": [
+        {
+          "name": "GET /v1/discoveryProvider/IP-Hostname/attributes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/IP-Hostname/attributes",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "IP-Hostname",
+                "attributes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /v1/discoveryProvider/Unknown/attributes (unsupported kind)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/Unknown/attributes",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "Unknown",
+                "attributes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v1/discoveryProvider/IP-Hostname/attributes/validate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/IP-Hostname/attributes/validate",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "IP-Hostname",
+                "attributes",
+                "validate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\"uuid\": \"1b6c48ad-c1c7-4c82-91ef-3b61bc9f52ac\", \"name\": \"ip\", \"contentType\": \"string\", \"version\": \"v2\",\n   \"content\": [{\"data\": \"{{scanHost}}\"}]},\n  {\"uuid\": \"a9091e0d-f9b9-4514-b275-1dd52aa870ec\", \"name\": \"port\", \"contentType\": \"string\", \"version\": \"v2\",\n   \"content\": [{\"data\": \"{{scanPort}}\"}]},\n  {\"uuid\": \"3c70d728-e8c3-40f9-b9b2-5d7256f89ef0\", \"name\": \"allPorts\", \"contentType\": \"boolean\", \"version\": \"v2\",\n   \"content\": [{\"data\": false}]},\n  {\"uuid\": \"1517c7a5-34cb-4f94-a0aa-1e9fe5b5b277\", \"name\": \"data_parallel_executions\", \"contentType\": \"integer\",\n   \"version\": \"v2\", \"content\": [{\"data\": 1}]}\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v1/discoveryProvider/IP-Hostname/attributes/validate (invalid host)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/IP-Hostname/attributes/validate",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "IP-Hostname",
+                "attributes",
+                "validate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  {\n    \"uuid\": \"1b6c48ad-c1c7-4c82-91ef-3b61bc9f52ac\",\n    \"name\": \"ip\",\n    \"contentType\": \"string\",\n    \"version\": \"v2\",\n    \"content\": [\n      {\n        \"data\": \"not a host\"\n      }\n    ]\n  }\n]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"names the format\", () => pm.expect(pm.response.json()).to.include(\"Invalid IP/Hostname format\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v1/discoveryProvider/discover",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/discover",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "discover"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"postman\",\n  \"kind\": \"IP-Hostname\",\n  \"attributes\": [\n    {\"uuid\": \"1b6c48ad-c1c7-4c82-91ef-3b61bc9f52ac\", \"name\": \"ip\", \"contentType\": \"string\", \"version\": \"v2\",\n     \"content\": [{\"data\": \"{{scanHost}}\"}]},\n    {\"uuid\": \"a9091e0d-f9b9-4514-b275-1dd52aa870ec\", \"name\": \"port\", \"contentType\": \"string\", \"version\": \"v2\",\n     \"content\": [{\"data\": \"{{scanPort}}\"}]},\n    {\"uuid\": \"3c70d728-e8c3-40f9-b9b2-5d7256f89ef0\", \"name\": \"allPorts\", \"contentType\": \"boolean\", \"version\": \"v2\",\n     \"content\": [{\"data\": false}]},\n    {\"uuid\": \"1517c7a5-34cb-4f94-a0aa-1e9fe5b5b277\", \"name\": \"data_parallel_executions\", \"contentType\": \"integer\",\n     \"version\": \"v2\", \"content\": [{\"data\": 1}]}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const discovery = pm.response.json();",
+                  "pm.test(\"in progress or completed\", () => pm.expect(discovery.status).to.be.oneOf([\"inProgress\", \"completed\"]));",
+                  "pm.environment.set(\"v1DiscoveryUuid\", discovery.uuid);",
+                  "pm.collectionVariables.set(\"v1Polls\", 0);",
+                  "if (pm.response.code !== 200) {",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v1/discoveryProvider/discover/{uuid} (wait until completed)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/discover/{{v1DiscoveryUuid}}",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "discover",
+                "{{v1DiscoveryUuid}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"postman\", \"kind\": \"IP-Hostname\", \"pageNumber\": 0, \"itemsPerPage\": 10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Deleting a discovery does not stop its worker, so wait for it to end, up to 60 polls 2 s apart.",
+                  "const status = pm.response.code === 200 ? pm.response.json().status : \"unreadable\";",
+                  "const polls = Number(pm.collectionVariables.get(\"v1Polls\")) + 1;",
+                  "pm.collectionVariables.set(\"v1Polls\", polls);",
+                  "if (status === \"inProgress\" && polls < 60) {",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "    setTimeout(() => {}, 2000);",
+                  "} else {",
+                  "    pm.test(\"completed\", () => pm.expect(status).to.eql(\"completed\"));",
+                  "    if (status !== \"completed\") {",
+                  "        pm.execution.setNextRequest(null);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /v1/discoveryProvider/discover/{uuid}",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/discover/{{v1DiscoveryUuid}}",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "discover",
+                "{{v1DiscoveryUuid}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /v1/discoveryProvider/discover/{uuid} (after delete)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{connectorUrl}}/v1/discoveryProvider/discover/{{v1DiscoveryUuid}}",
+              "host": [
+                "{{connectorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "discoveryProvider",
+                "discover",
+                "{{v1DiscoveryUuid}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"postman\", \"kind\": \"IP-Hostname\", \"pageNumber\": 0, \"itemsPerPage\": 10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "v1Polls",
+      "value": "0"
+    }
+  ]
+}
