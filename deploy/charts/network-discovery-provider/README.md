@@ -77,7 +77,7 @@ Global values are used to define common parameters for the chart and all its sub
 
 | Parameter                                 | Default value          | Description                                                           |
 |-------------------------------------------|------------------------|-----------------------------------------------------------------------|
-| global.replicaCount                       | `1`                    | Number of replicas for the application                                |
+| global.replicaCount                       | `""`                   | Number of replicas for the application; overrides `replicaCount`      |
 | global.image.registry                     | `""`                   | Global docker registry name                                           |
 | global.image.repository                   | `""`                   | Global docker image repository name                                   |
 | global.image.pullSecrets                  | `[]`                   | Global array of secret names for image pull                           |
@@ -148,6 +148,12 @@ The following values may be configured:
 | service.type                                 | `"ClusterIP"`                      | Type of the service that is exposed                                                                                    |
 | service.port                                 | `8080`                             | Port number of the exposed service                                                                                     |
 | javaOpts                                     | `""`                               | Customize Java system properties                                                                                       |
+| replicaCount                                 | `1`                                | Number of replicas, unless `global.replicaCount` or autoscaling is set                                                 |
+| autoscaling.enabled                          | `false`                            | Creates a HorizontalPodAutoscaler for the deployment in place of a fixed replica count                                 |
+| autoscaling.minReplicas                      | `1`                                | Lowest replica count of the autoscaler                                                                                 |
+| autoscaling.maxReplicas                      | `100`                              | Highest replica count of the autoscaler                                                                                |
+| autoscaling.targetCPUUtilizationPercentage   | `80`                               | Average CPU utilization the autoscaler aims for; empty leaves CPU out                                                  |
+| autoscaling.targetMemoryUtilizationPercentage | unset                              | Average memory utilization the autoscaler aims for; unset leaves memory out                                            |
 | serviceAccount.create                        | `true`                             | Specifies whether a service account should be created                                                                  |
 | serviceAccount.annotations                   | `{}`                               | Annotations to add to the service account                                                                              |
 | serviceAccount.name                          | `"network-discovery-provider-sa"`  | The name of the service account to use. If not set and create is true, a name is generated using the fullname template |
