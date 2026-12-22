@@ -24,3 +24,5 @@ jobs:
       image: ilm/ip-discovery-provider
       cache-scope: ip-discovery-provider
       pre-build: none
+      build-args: |
+        APK_UPGRADE_RUN=${{ github.run_id }}-${{ github.run_attempt }}
