@@ -108,12 +108,6 @@ The chart does not register the connector. Add it in the platform as a v2 connec
 Service, `http://network-discovery-provider-service.ilm.svc.cluster.local:8080`, and
 authentication type none; see [Integration guide](integration-guide.md#registering-the-connector).
 
-Within the ILM platform chart, the connector is the `networkDiscoveryProvider` dependency, off by
-default. The platform chart, up to and including 2.21.0, registers it as a v1 connector under the
-name `Network-Discovery-Provider`, so Discovery v2 is not available until you register v2 as well.
-Check which generation is registered and, if only v1 is, register v2 under another name, such as
-`Network-Discovery-Provider-v2`; see [Integration guide](integration-guide.md#registering-the-connector).
-
 The chart creates no NetworkPolicy, so every pod in the cluster can reach the unauthenticated
 connector API. Add a NetworkPolicy that admits only Core's pods to port 8080 of the pods
 labeled `app.kubernetes.io/name: network-discovery-provider`, and leave egress open to the

@@ -44,8 +44,8 @@ stopped and resumed, and a run survives a restart of the connector.
 
 **Discovery Provider v1** is deprecated and will be removed. A v1 discovery runs on the replica that
 accepted it, from start to end, and stores its results in the connector's database until Core
-collects them. The ILM operator registers v2 only. The ILM platform chart, up to and including
-2.21.0, registers v1 only; see [Integration guide](integration-guide.md#registering-the-connector).
+collects them. The ILM operator registers v2 only; see
+[Integration guide](integration-guide.md#registering-the-connector).
 
 ## Requirements
 
