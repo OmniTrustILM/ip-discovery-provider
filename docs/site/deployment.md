@@ -85,7 +85,7 @@ helm test --namespace ilm <RELEASE>
 `<RELEASE>` is the Helm release name of your choice, for example `ilm-network-discovery-provider`.
 
 Pass `--version` with the chart version to install. Without it, Helm takes the highest version
-that is not a pre-release, which until 1.8.0 is released is the earlier `1.7.0` chart.
+that is not a pre-release.
 `--version 0.0.0` selects the latest development build.
 
 A development chart (`0.0.0` or `-develop`) defaults to the image of a release that may not exist
