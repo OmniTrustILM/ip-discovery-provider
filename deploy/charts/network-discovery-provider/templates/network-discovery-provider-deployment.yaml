@@ -18,18 +18,12 @@ spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ $replicaCount }}
   {{- end }}
-  # Old pods first: every old pod is told to stop before a new one starts, so the two overlap only while the old ones
-  # shut down, by then out of the Service and refusing new requests. A pod of a release that held Discovery v2 runs in
-  # memory refuses the checkpoints a newer pod hands out, so the two must not serve side by side across an upgrade.
+  # Old and new pods must not serve side by side: a pod of a release that held Discovery v2 runs in memory refuses the
+  # checkpoints a newer pod hands out. Recreate starts the new pods only after the old ones have ended.
   # Checkpointed runs pause for the gap and continue: Core retries their calls, for over an hour by default, until a
   # new pod answers. A run an old pod held in memory ends with that pod.
-  # Not Recreate, which would remove the overlap: Helm 4's server-side apply cannot remove the rollingUpdate block
-  # Kubernetes defaulted on deployments created without a strategy, and the API refuses Recreate while it is there.
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 0
-      maxUnavailable: 100%
+    type: Recreate
   selector:
     matchLabels:
       {{- include "network-discovery-provider.selectorLabels" . | nindent 6 }}
@@ -70,15 +64,15 @@ spec:
               value: {{ .Values.service.port | quote }}
             {{- if $httpProxy }}
             - name: HTTP_PROXY
-              value: {{ $httpProxy }}
+              value: {{ $httpProxy | quote }}
             {{- end }}
             {{- if $httpsProxy }}
             - name: HTTPS_PROXY
-              value: {{ $httpsProxy }}
+              value: {{ $httpsProxy | quote }}
             {{- end }}
             {{- if $noProxy }}
             - name: NO_PROXY
-              value: {{ $noProxy }}
+              value: {{ $noProxy | quote }}
             {{- end }}
             - name: LOGGING_LEVEL_COM_OTILM
               value: {{ .Values.logging.level | quote }}

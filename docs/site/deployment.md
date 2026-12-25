@@ -127,12 +127,10 @@ described in [Configuration](configuration.md).
   in a maintenance release still applies after a later one.
 - Replicas that start together take turns: Flyway holds a database lock while it migrates.
 - Back up the database before an upgrade; a migration cannot be undone by downgrading the image.
-- A pod of a release before 1.8.0 holds each Discovery v2 run in its memory and refuses the
-  checkpoints a newer pod hands out, so the two must not serve side by side. The operator manifest
-  uses `Recreate`, which removes the old pods before new ones start. The chart tells every old pod
-  to stop before a new one starts (`maxSurge: 0`, `maxUnavailable: 100%`); the two overlap only
-  while the old pods shut down, out of the Service. Checkpointed runs pause during the gap and
-  continue: Core retries their calls until a new pod answers.
+- An upgrade interrupts the service for a short time. The chart and the operator manifest use the
+  `Recreate` strategy: the new pods start only after the old ones have ended, because a pod of a
+  release before 1.8.0 cannot continue a Discovery v2 run of a newer pod. Checkpointed runs pause
+  during the gap and continue: Core retries their calls until a new pod answers.
 - A Discovery v2 run that a 1.7.x pod holds in memory, and a v1 discovery running on an old pod,
   end with that pod. Let running discoveries finish before upgrading from 1.7.x.
 - If your `values.yaml` pins `image.tag` or `image.digest`, remove it, or move it to the version
@@ -145,6 +143,16 @@ described in [Configuration](configuration.md).
   `replicaCount`; clear it there if the local value should win.
 - From chart 1.8.0 the probes use `/v2/health/*`, which images before 1.7.0 do not serve; see
   [Health probes](configuration.md#health-probes).
+
+### Upgrade with Helm 4 from a chart older than 1.7.0
+
+Helm 4 can stop with the message `spec.strategy.rollingUpdate: Forbidden`. The old version then
+keeps running. Change the strategy of the deployment once, and repeat the upgrade:
+
+```bash
+kubectl -n ilm patch deployment network-discovery-provider-deployment --type=json \
+  -p '[{"op":"replace","path":"/spec/strategy","value":{"type":"Recreate"}}]'
+```
 
 ## What a chart cannot do
 
