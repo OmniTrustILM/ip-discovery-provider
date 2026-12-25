@@ -59,6 +59,8 @@ helm upgrade --namespace ilm --version <version> -f values.yaml ilm-network-disc
 
 If your `values.yaml` pins `image.tag` or `image.digest`, remove it, or move it to the version this chart ships. A provider image before 1.8.0 keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
 
+An upgrade with Helm 4 from a chart older than 1.7.0 can stop with the message `spec.strategy.rollingUpdate: Forbidden`; see [Upgrade notes](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/docs/site/deployment.md#upgrade-with-helm-4-from-a-chart-older-than-170) for the command that fixes it.
+
 ### Uninstall
 
 You can use the `helm uninstall` command to uninstall the application:
