@@ -101,23 +101,107 @@ Database settings:
 - `existingSecret` names a Secret with the keys `username` and `password`. Left empty, the chart
   creates `network-discovery-provider-secret` from `database.username` and `database.password`,
   which Helm then stores in its release history; prefer `existingSecret`.
-- The connector reads the credentials when it starts. After changing them in the Secret, restart it
-  with `kubectl -n ilm rollout restart deployment network-discovery-provider-deployment`.
+- The connector reads the credentials when it starts. After changing them in your own Secret,
+  restart it with `kubectl -n ilm rollout restart deployment network-discovery-provider-deployment`.
 
-The chart does not register the connector. Add it in the platform as a v2 connector with the URL of its
-Service, `http://network-discovery-provider-service.ilm.svc.cluster.local:8080`, and
-authentication type none; see [Integration guide](integration-guide.md#registering-the-connector).
+By default the chart does not register the connector. Let the chart
+[register it](#register-the-connector-with-the-chart), or add it in the platform as a v2 connector
+with the URL of its Service,
+`http://network-discovery-provider-service.ilm.svc.cluster.local:8080`, and authentication type
+none; see [Integration guide](integration-guide.md#registering-the-connector).
 
-The chart creates no NetworkPolicy, so every pod in the cluster can reach the unauthenticated
-connector API. Add a NetworkPolicy that admits only Core's pods to port 8080 of the pods
-labeled `app.kubernetes.io/name: network-discovery-provider`, and leave egress open to the
-targets you scan.
+By default the chart creates no NetworkPolicy, so every pod in the cluster can reach the
+unauthenticated connector API. [Restrict the network access](#restrict-network-access) before you
+install it.
 
 `deploy/charts/network-discovery-provider/README.md` in the repository lists every chart value and
 covers upgrade and uninstall.
 
 The environment variables, the scanner tuning, the health probes, the proxy and the Java runtime are
 described in [Configuration](configuration.md).
+
+### Restrict network access
+
+The connector does not authenticate its callers, so admit only ILM Core. With a chart released after
+1.8.0, add this to `values.yaml`. The example fits a platform that its Helm chart installed in the
+same namespace:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingress:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: platform-core
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/component: test-connection
+```
+
+The second entry admits the pod that `helm test` starts. If you leave out `ingress`, the policy
+admits all pods in the namespace. If the ILM operator installed the platform, the label of Core is
+`app.kubernetes.io/name: core`. Leave `networkPolicy.egress` unset, or admit DNS, the database and
+every target you intend to scan.
+
+If Core runs in another namespace, name the namespace and the pods in one entry. An entry with only
+a `namespaceSelector` admits every pod of that namespace:
+
+```yaml
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: <PLATFORM_NAMESPACE>
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: platform-core
+```
+
+If the ILM platform chart deploys the connector, set `networkPolicy` under `networkDiscoveryProvider`
+and also admit the job that registers the connectors:
+
+```yaml
+    - podSelector:
+        matchLabels:
+          batch.kubernetes.io/job-name: <PLATFORM_RELEASE>-register-connectors-job
+```
+
+A policy takes effect only if the network plugin of the cluster enforces NetworkPolicies.
+
+### Register the connector with the chart
+
+A chart released after 1.8.0 can register the connector after each installation and upgrade, unless
+the number of replicas is 0. Add this to `values.yaml`:
+
+```yaml
+registration:
+  platformUrl: http://core-service.ilm.svc.cluster.local:8080/api
+  name: Network-Discovery-Provider-v2
+```
+
+`platformUrl` is the address of ILM Core with `/api` at the end. If the ILM operator installed the
+platform, use the service `core` instead of `core-service`.
+
+A failed registration does not make the installation or the upgrade fail, but Helm waits up to three
+minutes while the chart tries again. The log of the job shows the result for one hour:
+
+```bash
+kubectl -n ilm logs --tail=-1 \
+  -l app.kubernetes.io/component=registration,otilm.com/connector=network-discovery-provider
+```
+
+It says `Registered` or `Not registered` for each version, with the reason below.
+`Already registered` means that the platform already has a connector with this name, or with this
+URL and version. A later change of a name or of the URL does not change a connector that is already
+registered. An administrator approves the new connector in the platform.
+
+This registers the v2 generation. To register the deprecated v1 generation as well, replace `name`:
+
+```yaml
+  versions:
+    - version: v2
+      name: Network-Discovery-Provider-v2
+    - version: v1
+      name: Network-Discovery-Provider-v1
+```
 
 ## Upgrade notes
 
@@ -137,7 +221,7 @@ described in [Configuration](configuration.md).
   the chart ships. A provider image before 1.8.0 keeps each Discovery v2 run in the memory of one
   pod, so with several replicas a call that reaches another pod fails its run. Upgrade with your
   saved `values.yaml` (`-f`), not `--reuse-values`, which carries the previous chart's image tag
-  forward.
+  forward and leaves out the `Recreate` strategy of the newer chart.
 - From chart 1.8.0 `global.replicaCount` is empty by default, so `replicaCount` takes effect. A
   `values.yaml` saved from an earlier chart sets `global.replicaCount: 1`, which still overrides
   `replicaCount`; clear it there if the local value should win.
@@ -156,6 +240,7 @@ kubectl -n ilm patch deployment network-discovery-provider-deployment --type=jso
 
 ## What a chart cannot do
 
-- It does not register the connector in the platform; register it by hand, or use the operator.
+- It does not approve the connector in the platform, also when the chart
+  [registers it](#register-the-connector-with-the-chart).
 - It does not create the database or the database user.
 - It does not turn its proxy values into a proxy for the scans; see [Proxy](configuration.md#proxy).
