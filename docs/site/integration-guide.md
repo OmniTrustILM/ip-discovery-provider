@@ -17,7 +17,8 @@ generation as a connector of its own:
 | v2 | Discovery Provider v2: resources `certificates` and `keys`, stop and resume | `GET /v2/info` |
 | v1 | Discovery Provider v1, kind `IP-Hostname`; deprecated | `GET /v1` |
 
-Register v2. The ILM operator registers it when its manifest keeps the `registration` block.
+Register v2. The ILM operator registers it when its manifest keeps the `registration` block, and the
+chart when you [set `registration`](deployment.md#register-the-connector-with-the-chart).
 Register v1 yourself only if something still needs it. In the examples below the connector runs in
 the namespace `ilm`; with Helm its Service is `network-discovery-provider-service`, with the
 operator it is `network-discovery-provider`.
@@ -44,7 +45,7 @@ authentication type **None**, and pick the **v2** tab, or the **v1** tab for the
 generation. A connector added there is connected at once, with no approval step.
 
 The connector accepts calls without authentication, so keep it reachable only from Core; see
-[Deployment](deployment.md) for the NetworkPolicy to add.
+[Deployment](deployment.md) for the NetworkPolicy of the operator and of the chart.
 
 An installation may already have a v1 registration, for example under the name
 `Network-Discovery-Provider`. The platform refuses a second connector with the same name, whatever

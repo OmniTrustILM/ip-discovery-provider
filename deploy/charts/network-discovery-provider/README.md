@@ -5,7 +5,7 @@
 This repository contains [Helm](https://helm.sh/) charts as part of the ILM platform.
 
 ## Prerequisites
-- Kubernetes 1.19+
+- Kubernetes 1.19+, or 1.21+ with `podDisruptionBudget.enabled`
 - Helm 3.8.0+
 - PostgreSQL 11+
 - ILM 2.21.0+ for Discovery v2 with provider image 1.8.0 or later; the v1 interface works with any ILM release
@@ -60,6 +60,15 @@ helm upgrade --namespace ilm --version <version> -f values.yaml ilm-network-disc
 If your `values.yaml` pins `image.tag` or `image.digest`, remove it, or move it to the version this chart ships. A provider image before 1.8.0 keeps each Discovery v2 run in the memory of one pod, so with several replicas a call that reaches another pod fails its run.
 
 An upgrade with Helm 4 from a chart older than 1.7.0 can stop with the message `spec.strategy.rollingUpdate: Forbidden`; see [Upgrade notes](https://github.com/OmniTrustILM/ip-discovery-provider/blob/main/docs/site/deployment.md#upgrade-with-helm-4-from-a-chart-older-than-170) for the command that fixes it.
+
+The pods restart once on the first upgrade from chart 1.8.0 or older. From then on, a change of the credentials that the chart stores in its own Secret restarts them by itself.
+
+> **Note**
+> Check two settings before the first upgrade from version 1.8.0 or older with Helm 3, or with Helm 4 and `--server-side=false`:
+> - a pull secret that is in `global.image.pullSecrets` and in `image.pullSecrets`
+> - a variable in `additionalEnv.variables` or `global.additionalEnv.variables` that the chart also sets, such as `JAVA_OPTS`, or that is in both lists
+>
+> The older chart rendered them twice, and this upgrade removes both copies from the Deployment, although Helm reports success. To keep them, use Helm 4 with `--server-side=true` for this upgrade, or run the same upgrade twice. See [Upgrade from 2.1.0 or older](https://github.com/OmniTrustILM/helm-common#upgrade-from-210-or-older).
 
 ### Uninstall
 
@@ -129,6 +138,8 @@ The following values may be configured:
 | image.securityContext.runAsNonRoot           | `true`                             | Run the container as non-root user                                                                                     |
 | image.securityContext.readOnlyRootFilesystem | `true`                             | Run the container with read-only root filesystem                                                                       |
 | image.resources                              | `{}`                               | The resources for the container. Discovery v2 slices hold their pages in heap. With Core's default 5 MiB result pages: about 240 MB across the default 32 concurrent slices at parallelism 100, about 590 MB at parallelism 1000; with 10 MiB pages (`DISCOVERY_DRAIN_MAX_BYTES` on Core), about 750 MB at parallelism 1000 (`DISCOVERY_SLICE_MAX_CONCURRENT` bounds the slices) |
+| commonLabels | `{}` | Labels for every object of the chart and for the pod |
+| commonAnnotations | `{}` | Annotations for every object of the chart and for the pod |
 | podLabels                                    | `{}`                               | Labels to be added to the pod                                                                                          |
 | podAnnotations                               | `{}`                               | Annotations to be added to the pod                                                                                     |
 | podSecurityContext                           | `{}`                               | Pod security context                                                                                                   |
@@ -151,6 +162,7 @@ The following values may be configured:
 | service.port                                 | `8080`                             | Port number of the exposed service                                                                                     |
 | javaOpts                                     | `""`                               | Customize Java system properties                                                                                       |
 | replicaCount                                 | `1`                                | Number of replicas, unless `global.replicaCount` or autoscaling is set                                                 |
+| strategy.type | `Recreate` | Update strategy of the Deployment. With `Recreate`, the new pods start only after the old ones have ended, because a pod of a release before 1.8.0 cannot continue a Discovery v2 run of a newer pod |
 | autoscaling.enabled                          | `false`                            | Creates a HorizontalPodAutoscaler for the deployment in place of a fixed replica count. Each utilization target needs the matching request in `image.resources.requests`, and in every sidecar container |
 | autoscaling.minReplicas                      | `1`                                | Lowest replica count of the autoscaler                                                                                 |
 | autoscaling.maxReplicas                      | `100`                              | Highest replica count of the autoscaler                                                                                |
@@ -159,6 +171,35 @@ The following values may be configured:
 | serviceAccount.create                        | `true`                             | Specifies whether a service account should be created                                                                  |
 | serviceAccount.annotations                   | `{}`                               | Annotations to add to the service account                                                                              |
 | serviceAccount.name                          | `"network-discovery-provider-sa"`  | The name of the service account to use. If not set and create is true, a name is generated using the fullname template |
+
+#### Network, availability and metrics parameters
+
+| Parameter                          | Default value   | Description                                                                                                |
+|------------------------------------|-----------------|------------------------------------------------------------------------------------------------------------|
+| networkPolicy.enabled              | `false`         | Create a NetworkPolicy for the connector                                                                   |
+| networkPolicy.ingress              | `[]`            | Sources that are always admitted; empty admits all pods in the namespace of the release                    |
+| networkPolicy.ingressFrom          | `[]`            | Further sources, as NetworkPolicy peers                                                                    |
+| networkPolicy.egress               | `null`          | List of egress rules; `null` leaves outbound traffic unrestricted, and an empty list blocks all of it      |
+| podDisruptionBudget.enabled        | `false`         | Create a PodDisruptionBudget                                                                               |
+| podDisruptionBudget.minAvailable   | `""`            | Pods that must stay available; without this value and `maxUnavailable` it is 1                             |
+| podDisruptionBudget.maxUnavailable | `""`            | Pods that may be unavailable; ignored when `minAvailable` is set                                           |
+| metrics.enabled                    | `false`         | Allow the ServiceMonitor; the connector serves its metrics in any case                                     |
+| metrics.path                       | `"/v1/metrics"` | Path of the metrics                                                                                        |
+| metrics.serviceMonitor.enabled     | `false`         | Create a ServiceMonitor; needs the Prometheus Operator and `metrics.enabled`                               |
+| metrics.serviceMonitor.interval    | `""`            | Scrape interval; empty keeps the one of Prometheus                                                         |
+| metrics.serviceMonitor.labels      | `{}`            | Labels of the ServiceMonitor                                                                               |
+
+#### Registration parameters
+
+A Job registers the connector in the platform after each installation and upgrade. It runs only if `registration` is set and the number of replicas is not 0. A failed registration does not fail the release; the log of the Job shows the reason. [Register the connector with the chart](../../../docs/site/deployment.md#register-the-connector-with-the-chart) has an example.
+
+| Parameter                       | Default value | Description                                                                     |
+|---------------------------------|---------------|---------------------------------------------------------------------------------|
+| registration.platformUrl        | none          | Address of ILM Core with `/api` at the end, required                            |
+| registration.name               | none          | Name of the connector in the platform; required for a version without a name    |
+| registration.versions           | none          | Versions of the connector interface to register; `v2` when not set              |
+| registration.versions[].version | none          | `v1` or `v2`                                                                    |
+| registration.versions[].name    | none          | Name for this version; two versions need two names                              |
 
 #### Customization parameters
 
