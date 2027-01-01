@@ -168,7 +168,7 @@ A policy takes effect only if the network plugin of the cluster enforces Network
 
 ### Register the connector with the chart
 
-A chart released after 1.8.0 can register the connector after each installation and upgrade, unless
+A chart released after 1.8.0 can register the connector with each installation and upgrade, unless
 the number of replicas is 0. Add this to `values.yaml`:
 
 ```yaml
@@ -180,11 +180,12 @@ registration:
 `platformUrl` is the address of ILM Core with `/api` at the end. If the ILM operator installed the
 platform, use the service `core` instead of `core-service`.
 
-A failed registration does not make the installation or the upgrade fail, but Helm waits up to three
-minutes while the chart tries again. The log of the job shows the result for one hour:
+A failed registration does not make the installation or the upgrade fail, and Helm
+waits for it only with `--wait-for-jobs`. A job tries for up to four minutes and writes each result
+to its log, which stays until the next upgrade:
 
 ```bash
-kubectl -n ilm logs --tail=-1 \
+kubectl -n ilm logs --follow --tail=-1 \
   -l app.kubernetes.io/component=registration,otilm.com/connector=network-discovery-provider
 ```
 
@@ -221,7 +222,7 @@ This registers the v2 generation. To register the deprecated v1 generation as we
   the chart ships. A provider image before 1.8.0 keeps each Discovery v2 run in the memory of one
   pod, so with several replicas a call that reaches another pod fails its run. Upgrade with your
   saved `values.yaml` (`-f`), not `--reuse-values`, which carries the previous chart's image tag
-  forward and leaves out the `Recreate` strategy of the newer chart.
+  forward.
 - From chart 1.8.0 `global.replicaCount` is empty by default, so `replicaCount` takes effect. A
   `values.yaml` saved from an earlier chart sets `global.replicaCount: 1`, which still overrides
   `replicaCount`; clear it there if the local value should win.

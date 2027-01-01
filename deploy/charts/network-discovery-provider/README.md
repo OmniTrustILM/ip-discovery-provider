@@ -64,7 +64,7 @@ An upgrade with Helm 4 from a chart older than 1.7.0 can stop with the message `
 The pods restart once on the first upgrade from chart 1.8.0 or older. From then on, a change of the credentials that the chart stores in its own Secret restarts them by itself.
 
 > **Note**
-> Check two settings before the first upgrade from version 1.8.0 or older with Helm 3, or with Helm 4 and `--server-side=false`:
+> Check two settings before the first upgrade from version 1.8.0 or older if the release was installed with Helm 3, or with Helm 4 and `--server-side=false`:
 > - a pull secret that is in `global.image.pullSecrets` and in `image.pullSecrets`
 > - a variable in `additionalEnv.variables` or `global.additionalEnv.variables` that the chart also sets, such as `JAVA_OPTS`, or that is in both lists
 >
@@ -191,7 +191,7 @@ The following values may be configured:
 
 #### Registration parameters
 
-A Job registers the connector in the platform after each installation and upgrade. It runs only if `registration` is set and the number of replicas is not 0. A failed registration does not fail the release; the log of the Job shows the reason. [Register the connector with the chart](../../../docs/site/deployment.md#register-the-connector-with-the-chart) has an example.
+A Job registers the connector in the platform with each installation and upgrade. It runs only if `registration` is set and the number of replicas is not 0. A failed registration does not fail the release; the log of the Job shows the reason. [Register the connector with the chart](../../../docs/site/deployment.md#register-the-connector-with-the-chart) has an example.
 
 | Parameter                       | Default value | Description                                                                     |
 |---------------------------------|---------------|---------------------------------------------------------------------------------|
