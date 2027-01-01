@@ -180,9 +180,9 @@ registration:
 `platformUrl` is the address of ILM Core with `/api` at the end. If the ILM operator installed the
 platform, use the service `core` instead of `core-service`.
 
-A failed registration does not make the installation or the upgrade fail, and Helm does
-not wait for it. A job tries for up to four minutes. Its log is empty until then,
-and shows the result until the next upgrade:
+A failed registration does not make the installation or the upgrade fail, and Helm
+waits for it only with `--wait-for-jobs`. A job tries for up to four minutes and writes each result
+to its log, which stays until the next upgrade:
 
 ```bash
 kubectl -n ilm logs --follow --tail=-1 \
